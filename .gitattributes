@@ -1,0 +1,11 @@
+# Keep LF line endings on every platform. CRLF in deploy/env/*.env, .env or the
+# Makefile breaks parsing (values get a trailing carriage return).
+* text=auto eol=lf
+*.sh text eol=lf
+*.sql text eol=lf
+*.env text eol=lf
+Makefile text eol=lf
+Dockerfile text eol=lf
+*.yml text eol=lf
+*.go text eol=lf
+*.js binary

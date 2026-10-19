@@ -1,0 +1,227 @@
+name: QA Handoff
+
+on:
+  push:
+    branches: [master]
+
+jobs:
+  handoff:
+    runs-on: ubuntu-latest
+    if: contains(github.event.head_commit.message, '#qa')
+    permissions:
+      contents: read
+      issues: write
+    env:
+      PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+      PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER }}
+      PROJECT_OWNER: ${{ github.repository_owner }}
+    steps:
+      - name: Process QA Handoff
+        id: process-handoff
+        uses: actions/github-script@v7
+        env:
+          DISCORD_QA_ROLE_ID: ${{ vars.DISCORD_QA_ROLE_ID }}
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          result-encoding: json
+          script: |
+            const commitMsg = context.payload.head_commit.message
+            const firstLine = commitMsg.split('\n')[0]
+
+            if (!firstLine.includes('#qa')) {
+              console.log('Trigger flag #qa not found in the first line. Skipping.')
+              return []
+            }
+
+            const commitHash = context.payload.head_commit.id.substring(0, 7)
+            const commitUrl = `${context.payload.repository.html_url}/commit/${context.payload.head_commit.id}`
+            const actor = context.actor
+
+            const issueMatch = firstLine.match(/(?<!\w)#(\d+)\b/g) || []
+            const analystIssueNumbers = issueMatch.map(m => m.replace('#', ''))
+
+            const lifecycle = [
+              'to-do',
+              'in-progress',
+              'qa-pending',
+              'qa-failed',
+              'completed'
+            ]
+
+            const roleId = process.env.DISCORD_QA_ROLE_ID
+            const roleMention = roleId ? ` <@&${roleId}>` : ''
+
+            const commentTemplate = (hash, url, user) => `
+            ### [QA Request] Triggered${roleMention}
+
+            The implementation is ready for verification.
+
+            * **Source Commit:** [${hash}](${url})
+            * **Triggered By:** @${user}
+
+            ---
+
+            #### Issue Lifecycle
+            > \`to-do\` ➔ \`in-progress\` ➔ \`qa-pending\` ➔ \`qa-failed\` ➔ \`completed\`
+
+            ---
+
+            #### Instructions for QA
+            1. **Pull** the latest \`master\`.
+            2. **Run** the change locally (see docs/CONTRIBUTING.md).
+            3. **Verify** the implementation against the requirements.
+            4. If verification **passes**, change the label to \`completed\`.
+            5. If verification **fails**, change the label to \`qa-failed\` and tag @${user}.
+            `.trim().replace(/^\s+/gm, '')
+
+            const createOrphanIssue = async (summary, reasonNotes = '') => {
+              const { data: issue } = await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title: `[QA Request] ${summary}`,
+                assignees: [actor],
+                labels: ['qa-pending'],
+                body: reasonNotes
+              })
+
+              // Discord's "Issue opened" embed does not render the role
+              // mention in an issue body, but its "New comment" embed does.
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                body: commentTemplate(commitHash, commitUrl, actor)
+              })
+
+              return { nodeId: issue.node_id, number: issue.number }
+            }
+
+            const commitSummary = firstLine.replace('#qa', '').replace(/\s+/g, ' ').trim()
+
+            if (analystIssueNumbers.length === 0) {
+              const reason = `Created because #qa was used without an issue reference.`
+              return [await createOrphanIssue(commitSummary, reason)]
+            }
+
+            const handledIssues = []
+
+            for (const issueNumber of analystIssueNumbers) {
+              const issueId = parseInt(issueNumber)
+              try {
+                const { data: issue } = await github.rest.issues.get({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issueId
+                })
+
+                await github.rest.issues.addAssignees({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issueId,
+                  assignees: [actor]
+                })
+
+                const { data: currentLabels } = await github.rest.issues.listLabelsOnIssue({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issueId
+                })
+
+                const filteredLabels = currentLabels
+                  .map(l => l.name)
+                  .filter(name => !lifecycle.includes(name))
+
+                await github.rest.issues.setLabels({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issueId,
+                  labels: [...filteredLabels, 'qa-pending']
+                })
+
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issueId,
+                  body: commentTemplate(commitHash, commitUrl, actor)
+                })
+
+                handledIssues.push({ nodeId: issue.node_id, number: issue.number })
+              } catch (error) {
+                if (error.status === 404) {
+                  const reason = `Referenced issue **#${issueNumber}** does not exist.`
+                  handledIssues.push(
+                    await createOrphanIssue(`[Invalid #${issueNumber}] ${commitSummary}`, reason)
+                  )
+                  continue
+                }
+                console.error(`Error processing #${issueNumber}: ${error.message}`)
+              }
+            }
+
+            return handledIssues
+
+      # A Discord outage must not stop the board card from moving below.
+      - name: Ping QA on Discord
+        continue-on-error: true
+        uses: actions/github-script@v7
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_QA_ROLE_ID: ${{ vars.DISCORD_QA_ROLE_ID }}
+        with:
+          script: |
+            const webhookUrl = process.env.DISCORD_WEBHOOK_URL
+            const roleId = process.env.DISCORD_QA_ROLE_ID
+
+            if (!webhookUrl || !roleId) {
+              console.log('DISCORD_WEBHOOK_URL or DISCORD_QA_ROLE_ID is not set. Skipping.')
+              return
+            }
+
+            const firstLine = context.payload.head_commit.message.split('\n')[0]
+            if (!firstLine.includes('#qa')) return
+
+            // Only the ping. The GitHub feed embed already carries the details.
+            const response = await fetch(webhookUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                content: `<@&${roleId}> **QA requested**`,
+                allowed_mentions: { roles: [roleId] }
+              })
+            })
+
+            if (!response.ok) console.error(`Discord responded with ${response.status}`)
+
+      # Labels set by this workflow use GITHUB_TOKEN, and GitHub does not start
+      # other workflows from those events. So move the board card here directly.
+      - name: Warn when the project board is not configured
+        if: env.PROJECT_TOKEN == '' || env.PROJECT_NUMBER == ''
+        run: echo "::warning::PROJECT_TOKEN or PROJECT_NUMBER is not set. The board was not updated."
+
+      - name: Check out project sync helper
+        if: env.PROJECT_TOKEN != '' && env.PROJECT_NUMBER != ''
+        uses: actions/checkout@v4
+
+      - name: Sync QA Pending project status
+        if: env.PROJECT_TOKEN != '' && env.PROJECT_NUMBER != ''
+        uses: actions/github-script@v7
+        env:
+          HANDLED_ISSUES: ${{ steps.process-handoff.outputs.result }}
+        with:
+          github-token: ${{ secrets.PROJECT_TOKEN }}
+          script: |
+            const handledIssues = JSON.parse(process.env.HANDLED_ISSUES || '[]') || []
+            const { syncProjectStatus } = require(
+              `${process.env.GITHUB_WORKSPACE}/.github/scripts/sync-project-status.cjs`
+            )
+
+            for (const issue of handledIssues) {
+              await syncProjectStatus({
+                github,
+                issueNodeId: issue.nodeId,
+                issueNumber: issue.number,
+                owner: process.env.PROJECT_OWNER,
+                projectNumber: process.env.PROJECT_NUMBER,
+                targetStatus: 'QA Pending'
+              })
+            }

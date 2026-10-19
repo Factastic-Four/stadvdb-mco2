@@ -1,0 +1,7 @@
+{{define "content"}}
+<h2>Status</h2>
+{{template "status" .Status}}
+
+<h2>Log</h2>
+<div hx-get="/fragments/log" hx-trigger="load, every 2s" hx-swap="innerHTML">loading…</div>
+{{end}}

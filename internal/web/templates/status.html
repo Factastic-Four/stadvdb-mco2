@@ -1,0 +1,18 @@
+{{define "status"}}
+<div id="status" hx-get="/fragments/status" hx-trigger="every 2s" hx-swap="outerHTML">
+  <dl>
+    <dt>Role</dt><dd>{{.Role}}</dd>
+    <dt>Node</dt><dd>
+      {{if .Up}}<span class="up">UP</span>{{else}}<span class="down">DOWN (simulated crash)</span>{{end}}
+    </dd>
+    <dt>Database</dt><dd>{{if .DBOK}}ok{{else if .Up}}<span class="down">error: {{.Error}}</span>{{else}}not checked{{end}}</dd>
+    <dt>Rows in trips</dt><dd>{{.RowCount}}</dd>
+    <dt>Pending outbox</dt><dd>{{.PendingOutbox}}</dd>
+  </dl>
+  {{if .Up}}
+    <button hx-post="/admin/down" hx-target="#status" hx-swap="outerHTML">Crash</button>
+  {{else}}
+    <button hx-post="/admin/up" hx-target="#status" hx-swap="outerHTML">Recover</button>
+  {{end}}
+</div>
+{{end}}

@@ -1,0 +1,81 @@
+# Local 3-node setup: 3 MySQL + 3 node containers. Dev passwords only.
+services:
+  mysql-central:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: mco2pass
+      MYSQL_DATABASE: mco2
+    ports: ["3307:3306"]
+    volumes: ["mysql-central-data:/var/lib/mysql"]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pmco2pass"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  node-central:
+    build: { context: .., dockerfile: deploy/Dockerfile }
+    env_file: env/central.env
+    ports: ["8081:8080"]
+    depends_on:
+      mysql-central: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mysql-frag2:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: mco2pass
+      MYSQL_DATABASE: mco2
+    ports: ["3308:3306"]
+    volumes: ["mysql-frag2-data:/var/lib/mysql"]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pmco2pass"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  node-frag2:
+    build: { context: .., dockerfile: deploy/Dockerfile }
+    env_file: env/frag2.env
+    ports: ["8082:8080"]
+    depends_on:
+      mysql-frag2: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mysql-frag3:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: mco2pass
+      MYSQL_DATABASE: mco2
+    ports: ["3309:3306"]
+    volumes: ["mysql-frag3-data:/var/lib/mysql"]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pmco2pass"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  node-frag3:
+    build: { context: .., dockerfile: deploy/Dockerfile }
+    env_file: env/frag3.env
+    ports: ["8083:8080"]
+    depends_on:
+      mysql-frag3: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  mysql-central-data:
+  mysql-frag2-data:
+  mysql-frag3-data:

@@ -1,0 +1,59 @@
+name: Sync Lifecycle Label to Project
+
+# Moves the issue's card on the project board when someone sets a lifecycle
+# label by hand. Labels set by the QA Handoff workflow are synced inside that
+# workflow, because GitHub does not start workflows from GITHUB_TOKEN events.
+
+on:
+  issues:
+    types: [labeled]
+
+jobs:
+  sync-status:
+    if: >-
+      contains(
+        fromJSON('["to-do", "in-progress", "qa-pending", "qa-failed", "completed"]'),
+        github.event.label.name
+      )
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+      PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER }}
+      PROJECT_OWNER: ${{ github.repository_owner }}
+    steps:
+      - name: Warn when the project board is not configured
+        if: env.PROJECT_TOKEN == '' || env.PROJECT_NUMBER == ''
+        run: echo "::warning::PROJECT_TOKEN or PROJECT_NUMBER is not set. The board was not updated."
+
+      - name: Check out project sync helper
+        if: env.PROJECT_TOKEN != '' && env.PROJECT_NUMBER != ''
+        uses: actions/checkout@v4
+
+      - name: Sync lifecycle status to project
+        if: env.PROJECT_TOKEN != '' && env.PROJECT_NUMBER != ''
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.PROJECT_TOKEN }}
+          script: |
+            const statusByLabel = {
+              'to-do': 'To Do',
+              'in-progress': 'In Progress',
+              'qa-pending': 'QA Pending',
+              'qa-failed': 'QA Failed',
+              completed: 'Completed'
+            }
+            const label = context.payload.label.name
+            const { syncProjectStatus } = require(
+              `${process.env.GITHUB_WORKSPACE}/.github/scripts/sync-project-status.cjs`
+            )
+
+            await syncProjectStatus({
+              github,
+              issueNodeId: context.payload.issue.node_id,
+              issueNumber: context.payload.issue.number,
+              owner: process.env.PROJECT_OWNER,
+              projectNumber: process.env.PROJECT_NUMBER,
+              targetStatus: statusByLabel[label]
+            })

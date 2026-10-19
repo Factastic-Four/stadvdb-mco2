@@ -1,0 +1,37 @@
+# local config and secrets
+.env
+
+# sample data (see data/README.md)
+data/*
+!data/README.md
+
+# test logs (see results/)
+results/*
+!results/.gitkeep
+
+# build output
+/bin/
+
+# built binaries and test binaries (e.g. go build -o node ./cmd/node)
+/node
+/node.exe
+*.exe
+*.test
+
+# other env files with possibly real credentials (deploy/env/*.env hold dev defaults only and are committed)
+.env.*
+!.env.example
+
+# large data files, wherever they are
+*.csv
+!data/README.md
+*.parquet
+*.csv.gz
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+
+# Report PDFs (sources in report/)
+report/*.pdf

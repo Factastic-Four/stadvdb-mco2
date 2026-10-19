@@ -1,0 +1,50 @@
+name: Bug Report (QA)
+description: Report a defect found during verification.
+title: '[Bug Report] '
+labels: ['qa-failed']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## Bug Details
+        Provide a clear and concise description of the defect.
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: What is the bug?
+      placeholder: A brief summary of the issue.
+    validations:
+      required: true
+  - type: input
+    id: commit-hash
+    attributes:
+      label: Source Commit
+      description: The commit hash where the bug was found (if applicable).
+      placeholder: e.g., a1b2c3d
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: How do we see this bug?
+      placeholder: |
+        1. Run '...'
+        2. Open '....'
+        3. See error
+    validations:
+      required: true
+  - type: textarea
+    id: expected-actual
+    attributes:
+      label: Expected vs Actual Behavior
+      description: What should have happened vs what actually happened?
+      placeholder: |
+        Expected: ...
+        Actual: ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or Screenshots
+      description: Paste error logs, query output, or attach screenshots here.

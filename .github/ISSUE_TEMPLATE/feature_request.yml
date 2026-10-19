@@ -1,0 +1,47 @@
+name: Task / Feature Request
+description: Define a piece of work with clear acceptance criteria.
+title: '[Task] '
+labels: ['to-do']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## Task Specification
+        Provide what a teammate needs to pick this up without asking you questions.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What needs to be built and why (which part of the MCO1 specs does it satisfy)?
+      placeholder: Create the dim_zone dimension table from the Taxi Zone Lookup CSV.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance-criteria
+    attributes:
+      label: Acceptance Criteria (AC)
+      description: The specific requirements that must be met for this to pass.
+      placeholder: |
+        - [ ] Requirement 1
+        - [ ] Requirement 2
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - schema
+        - etl
+        - app (FastAPI)
+        - web (Svelte)
+        - optimization
+        - report
+        - infrastructure
+    validations:
+      required: true
+  - type: textarea
+    id: additional-context
+    attributes:
+      label: Additional Context
+      description: Links, sample queries, diagrams, or anything else that helps.

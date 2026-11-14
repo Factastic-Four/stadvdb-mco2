@@ -31,12 +31,13 @@ body:
     attributes:
       label: Area
       options:
-        - schema
-        - etl
-        - app (FastAPI)
-        - web (Svelte)
-        - optimization
+        - design
+        - transactions
+        - replication
+        - recovery
+        - testing
         - report
+        - presentation
         - infrastructure
     validations:
       required: true

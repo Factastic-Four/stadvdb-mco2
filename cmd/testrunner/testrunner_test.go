@@ -1,0 +1,363 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/csv"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"stadvdb-mco2/internal/harness"
+)
+
+func caseIDsOf(list []Case) []string {
+	ids := []string{}
+	for _, c := range list {
+		ids = append(ids, c.ID)
+	}
+	return ids
+}
+
+func TestAllSixteenCasesStayUnimplemented(t *testing.T) {
+	all := cases()
+	if len(all) != 16 {
+		t.Fatalf("got %d cases, want 16", len(all))
+	}
+	for _, c := range all {
+		if err := c.Run(context.Background(), Env{}, newRecorder()); !errors.Is(err, errNotImplemented) {
+			t.Errorf("%s returned %v", c.ID, err)
+		}
+	}
+	if all[0].ID != "C1-RU" || all[15].ID != "F4" {
+		t.Errorf("unexpected order: %v", caseIDsOf(all))
+	}
+}
+
+func TestSelectCases(t *testing.T) {
+	all := cases()
+	if got, err := selectCases(all, ""); err != nil || len(got) != 16 {
+		t.Errorf("empty -only: %d cases, %v", len(got), err)
+	}
+	got, err := selectCases(all, " F1 , C3-SER,C1-RU,C1-RU ")
+	if err != nil || !reflect.DeepEqual(caseIDsOf(got), []string{"C1-RU", "C3-SER", "F1"}) {
+		t.Errorf("got %v, %v", caseIDsOf(got), err)
+	}
+}
+
+func TestSelectCasesRejectsUnknownIDs(t *testing.T) {
+	_, err := selectCases(cases(), "C1-RU,C9-XX,nope")
+	if err == nil {
+		t.Fatal("unknown ids should be rejected")
+	}
+	for _, want := range []string{`"C9-XX"`, `"nope"`, "choose from", "C1-RU", "F4"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the message lacks %q: %v", want, err)
+		}
+	}
+	if strings.Contains(err.Error(), `"C1-RU",`) {
+		t.Error("a valid id must not be listed as unknown")
+	}
+}
+
+var urlSettings = []string{
+	"CENTRAL_URL=http://c", "FRAG2_URL=http://2", "FRAG3_URL=http://3", "CRASH_MODE=docker",
+}
+
+func TestParseOptionsDefaultsComeFromTheSettings(t *testing.T) {
+	opts, err := parseOptions(nil, urlSettings, &bytes.Buffer{})
+	if err != nil || opts.central != "http://c" || opts.runs != 3 || opts.outDir != "results" ||
+		opts.crashMode != "docker" || opts.only != "" || opts.timeout != defaultTimeout {
+		t.Errorf("got %+v, %v", opts, err)
+	}
+}
+
+func TestParseOptionsFlagsOverride(t *testing.T) {
+	args := []string{"-only", "C1-RU", "-runs", "5", "-crash-mode", "flag", "-central", "http://x",
+		"-out", "somewhere", "-timeout", "2s"}
+	opts, err := parseOptions(args, urlSettings, &bytes.Buffer{})
+	if err != nil || opts.only != "C1-RU" || opts.runs != 5 || opts.crashMode != "flag" ||
+		opts.central != "http://x" || opts.outDir != "somewhere" || opts.timeout != 2*time.Second {
+		t.Errorf("got %+v, %v", opts, err)
+	}
+}
+
+func TestParseOptionsRejectsBadValues(t *testing.T) {
+	cases := map[string][]string{
+		"runs":       {"-runs", "0"},
+		"negative":   {"-runs", "-2"},
+		"timeout":    {"-timeout", "0s"},
+		"crash mode": {"-crash-mode", "explode"},
+		"unknown":    {"-nope"},
+	}
+	for name, args := range cases {
+		if _, err := parseOptions(args, urlSettings, &bytes.Buffer{}); err == nil {
+			t.Errorf("%s should be rejected", name)
+		}
+	}
+	if _, err := parseOptions(nil, nil, &bytes.Buffer{}); err == nil ||
+		!strings.Contains(err.Error(), "CENTRAL_URL") {
+		t.Errorf("missing URLs should name the variable: %v", err)
+	}
+}
+
+func TestNewEnvWiresTheClientAndTheController(t *testing.T) {
+	opts := options{central: "http://c", frag2: "http://2", frag3: "http://3", timeout: time.Second}
+	env, err := newEnv(opts, "secret", func(string) string { return "" })
+	if err != nil || env.Client == nil || env.Crash == nil || env.CentralURL != "http://c" {
+		t.Errorf("got %+v, %v", env, err)
+	}
+	opts.crashMode = "docker"
+	if _, err := newEnv(opts, "", func(string) string { return "" }); err == nil {
+		t.Error("docker mode without container names should fail")
+	}
+}
+
+func TestRecorderCountsAndApplies(t *testing.T) {
+	rec := newRecorder()
+	rec.CountConflict(harness.Response{StatusCode: 409, Error: "Error 1213 (40001): Deadlock"})
+	rec.CountConflict(harness.Response{StatusCode: 409, Error: "Error 1205 (HY000): timeout"})
+	rec.CountConflict(harness.Response{StatusCode: 500, Error: "Error 1213"})
+	rec.SeeValue("fare=10")
+	rec.SeeValue("fare=99")
+	rec.SetFinal("central", "99")
+	rec.Note("slow %d", 7)
+	rec.SetConvergence(harness.ConvergenceReport{
+		Converged:  false,
+		Mismatches: []string{"trip 5 differs"},
+		Versions:   map[string]map[int64]int{"central": {5: 2}},
+	})
+	var result Result
+	rec.apply(&result)
+	if result.Deadlocks != 1 || result.LockTimeouts != 1 || result.Converged ||
+		!reflect.DeepEqual(result.ValuesSeen, []string{"fare=10", "fare=99"}) ||
+		result.FinalValues["central"] != "99" || result.VersionsByNode["central"][5] != 2 ||
+		!reflect.DeepEqual(result.Notes, []string{"slow 7", "mismatch: trip 5 differs"}) {
+		t.Errorf("got %+v", result)
+	}
+}
+
+func TestRecorderEmptyGivesNonNilCollections(t *testing.T) {
+	var result Result
+	newRecorder().apply(&result)
+	if result.ValuesSeen == nil || result.Notes == nil || result.FinalValues == nil ||
+		result.VersionsByNode == nil {
+		t.Errorf("empty recorder left nil collections: %+v", result)
+	}
+}
+
+func TestRecorderIsSafeForConcurrentUse(t *testing.T) {
+	rec := newRecorder()
+	var group sync.WaitGroup
+	for worker := 0; worker < 20; worker++ {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			for index := 0; index < 50; index++ {
+				rec.SeeValue("v")
+				rec.Note("n")
+				rec.SetFinal("k", "v")
+				rec.CountConflict(harness.Response{StatusCode: 409, Error: "1213"})
+			}
+		}()
+	}
+	group.Wait()
+	var result Result
+	rec.apply(&result)
+	if len(result.ValuesSeen) != 1000 || result.Deadlocks != 1000 {
+		t.Errorf("got %d values, %d deadlocks", len(result.ValuesSeen), result.Deadlocks)
+	}
+}
+
+func TestRunCaseOutcomes(t *testing.T) {
+	ok := Case{ID: "X1", Kind: "concurrency", Isolation: "READ COMMITTED",
+		Run: func(ctx context.Context, env Env, rec *Recorder) error {
+			rec.SeeValue("seen")
+			rec.SetConvergence(harness.ConvergenceReport{Converged: true})
+			time.Sleep(15 * time.Millisecond)
+			return nil
+		}}
+	result := runCase(context.Background(), ok, 2, Env{})
+	if result.Outcome != "PASS" || result.Run != 2 || !result.Converged ||
+		result.ValuesSeen[0] != "seen" || result.DurationMS < 10 || result.Duration == "" {
+		t.Errorf("pass: %+v", result)
+	}
+	stub := Case{ID: "X2", Run: func(context.Context, Env, *Recorder) error {
+		return errNotImplemented
+	}}
+	if got := runCase(context.Background(), stub, 1, Env{}); got.Outcome != "NOT_IMPLEMENTED" {
+		t.Errorf("stub: %+v", got)
+	}
+	failing := Case{ID: "X3", Run: func(context.Context, Env, *Recorder) error {
+		return errors.New("boom")
+	}}
+	got := runCase(context.Background(), failing, 1, Env{})
+	if got.Outcome != "FAIL" || got.Detail != "boom" {
+		t.Errorf("fail: %+v", got)
+	}
+}
+
+func TestFlattenHelpersAreSortedAndStable(t *testing.T) {
+	if got := flattenList([]string{"a", "b"}); got != "a | b" {
+		t.Errorf("list: %q", got)
+	}
+	mapped := flattenMap(map[string]string{"frag2": "2", "central": "1"})
+	if mapped != "central=1; frag2=2" {
+		t.Errorf("map: %q", mapped)
+	}
+	versions := map[string]map[int64]int{"frag2": {7: 1, 5: 3}, "central": {5: 3}}
+	if got := flattenVersions(versions); got != "central:5=3; frag2:5=3; frag2:7=1" {
+		t.Errorf("versions: %q", got)
+	}
+	if flattenList(nil) != "" || flattenMap(nil) != "" || flattenVersions(nil) != "" {
+		t.Error("empty inputs should flatten to an empty string")
+	}
+}
+
+func sampleResult() Result {
+	return Result{
+		CaseID: "C2-RC", Kind: "concurrency", Name: "read + write", Isolation: "READ COMMITTED",
+		Run: 3, Started: time.Date(2025, 7, 4, 10, 0, 0, 0, time.UTC), Duration: "1.5s",
+		DurationMS: 1500, Outcome: "FAIL", Detail: "saw 99, wanted 10",
+		Deadlocks: 2, LockTimeouts: 1, ValuesSeen: []string{"10", "99"},
+		FinalValues:    map[string]string{"central": "99"},
+		VersionsByNode: map[string]map[int64]int{"central": {5: 2}}, Converged: true,
+		Notes: []string{"first"},
+	}
+}
+
+func TestCSVHasTheExpectedHeaderAndFlattenedRow(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "out.csv")
+	if err := writeCSV(path, []Result{sampleResult()}); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	rows, err := csv.NewReader(file).ReadAll()
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("got %d rows, %v", len(rows), err)
+	}
+	wantHeader := "case_id,kind,name,isolation,run,started,duration,duration_ms,outcome,detail," +
+		"deadlocks,lock_timeouts,values_seen,final_values,versions_by_node,converged,notes"
+	if strings.Join(rows[0], ",") != wantHeader {
+		t.Errorf("header: %s", strings.Join(rows[0], ","))
+	}
+	want := []string{"C2-RC", "concurrency", "read + write", "READ COMMITTED", "3",
+		"2025-07-04T10:00:00Z", "1.5s", "1500", "FAIL", "saw 99, wanted 10", "2", "1",
+		"10 | 99", "central=99", "central:5=2", "true", "first"}
+	if !reflect.DeepEqual(rows[1], want) {
+		t.Errorf("row:\n got %q\nwant %q", rows[1], want)
+	}
+}
+
+func TestCSVEscapesCommasQuotesAndNewlines(t *testing.T) {
+	tricky := sampleResult()
+	tricky.Name = `has "quotes", commas`
+	tricky.Detail = "line one\nline two, with comma"
+	tricky.Notes = []string{`note "a"`, "note, b"}
+	path := filepath.Join(t.TempDir(), "tricky.csv")
+	if err := writeCSV(path, []Result{tricky, sampleResult()}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil || !strings.Contains(string(raw), `"has ""quotes"", commas"`) {
+		t.Fatalf("quotes were not escaped: %s", raw)
+	}
+	rows, err := csv.NewReader(bytes.NewReader(raw)).ReadAll()
+	if err != nil || len(rows) != 3 {
+		t.Fatalf("the file is not valid CSV: %d rows, %v", len(rows), err)
+	}
+	if rows[1][2] != tricky.Name || rows[1][9] != tricky.Detail ||
+		rows[1][16] != `note "a" | note, b` || len(rows[1]) != len(csvHeader) {
+		t.Errorf("the values did not survive a round trip: %q", rows[1])
+	}
+}
+
+func TestJSONKeepsOldFieldsAndAddsTheNewOnes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "out.json")
+	if err := writeJSON(path, []Result{sampleResult()}); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(path)
+	var rows []map[string]any
+	if err := json.Unmarshal(raw, &rows); err != nil || len(rows) != 1 {
+		t.Fatalf("got %v, %v", rows, err)
+	}
+	for _, key := range []string{"case_id", "kind", "name", "isolation", "run", "started",
+		"duration", "outcome", "detail", "duration_ms", "deadlocks", "lock_timeouts",
+		"values_seen", "final_values", "versions_by_node", "converged", "notes"} {
+		if _, found := rows[0][key]; !found {
+			t.Errorf("the JSON lacks %q", key)
+		}
+	}
+}
+
+func TestRunWritesLogJSONAndCSVForTheSelectedCases(t *testing.T) {
+	dir := t.TempDir()
+	var stdout, stderr bytes.Buffer
+	args := []string{"-central", "http://c", "-frag2", "http://2", "-frag3", "http://3",
+		"-only", "C1-RU,F1", "-runs", "2", "-out", dir, "-crash-mode", "flag"}
+	if code := run(args, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit code %d: %s", code, stderr.String())
+	}
+	for _, extension := range []string{".log", ".json", ".csv"} {
+		matches, _ := filepath.Glob(filepath.Join(dir, "*"+extension))
+		if len(matches) != 1 {
+			t.Fatalf("expected one %s file, got %v", extension, matches)
+		}
+	}
+	csvFiles, _ := filepath.Glob(filepath.Join(dir, "*.csv"))
+	file, _ := os.Open(csvFiles[0])
+	defer file.Close()
+	rows, err := csv.NewReader(file).ReadAll()
+	if err != nil || len(rows) != 5 {
+		t.Fatalf("want a header and 4 runs, got %d rows, %v", len(rows), err)
+	}
+	if !strings.Contains(stdout.String(), "NOT_IMPLEMENTED") {
+		t.Errorf("stdout: %s", stdout.String())
+	}
+}
+
+func TestRunRejectsUnknownCaseIDsWithoutWritingFiles(t *testing.T) {
+	dir := t.TempDir()
+	var stdout, stderr bytes.Buffer
+	args := []string{"-central", "http://c", "-frag2", "http://2", "-frag3", "http://3",
+		"-only", "C9-ZZ", "-out", dir}
+	if code := run(args, &stdout, &stderr); code != 2 {
+		t.Errorf("exit code %d, want 2", code)
+	}
+	if !strings.Contains(stderr.String(), `unknown case id "C9-ZZ"`) {
+		t.Errorf("stderr: %s", stderr.String())
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Errorf("files were written: %v", entries)
+	}
+}
+
+func TestRunRejectsABadCrashMode(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	args := []string{"-central", "http://c", "-frag2", "http://2", "-frag3", "http://3",
+		"-crash-mode", "explode", "-out", t.TempDir()}
+	code := run(args, &stdout, &stderr)
+	if code != 2 || !strings.Contains(stderr.String(), "CRASH_MODE") {
+		t.Errorf("exit code %d: %s", code, stderr.String())
+	}
+}
+
+func TestLogLine(t *testing.T) {
+	line := logLine(sampleResult())
+	for _, want := range []string{"2025-07-04T10:00:00Z", "C2-RC", "READ COMMITTED", "run=3", "FAIL"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("the log line lacks %q: %s", want, line)
+		}
+	}
+}

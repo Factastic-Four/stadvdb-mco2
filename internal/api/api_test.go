@@ -3,9 +3,11 @@ package api
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"stadvdb-mco2/internal/config"
+	"stadvdb-mco2/internal/eventlog"
 	"stadvdb-mco2/internal/web"
 )
 
@@ -15,7 +17,7 @@ func TestSimulatedCrash(t *testing.T) {
 		t.Fatal(err)
 	}
 	// nil DB is fine: while down, no handler reachable in this test touches it.
-	h := New(config.Config{Role: "central", NodeID: "central"}, nil, tmpl).Handler()
+	h := New(config.Config{Role: "central", NodeID: "central"}, nil, tmpl, nil).Handler()
 
 	do := func(method, path string) int {
 		rec := httptest.NewRecorder()
@@ -38,7 +40,91 @@ func TestSimulatedCrash(t *testing.T) {
 		t.Errorf("index while down: %d, want 200", code)
 	}
 	do("POST", "/admin/up")
-	if code := do("POST", "/api/trips/1/read"); code != http.StatusNotImplemented {
+	if code := do("POST", "/api/trips/1/read?isolation=RC"); code != http.StatusNotImplemented {
 		t.Errorf("read while up: %d, want 501", code)
+	}
+}
+
+func newTestHandler(t *testing.T, events *eventlog.Log) http.Handler {
+	t.Helper()
+	tmpl, err := web.Templates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Config{Role: "central", NodeID: "central"}
+	return New(cfg, nil, tmpl, events).Handler()
+}
+
+func getBody(h http.Handler, method, path string) string {
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+	return rec.Body.String()
+}
+
+func TestLogFragmentShowsEventsNewestFirst(t *testing.T) {
+	events, err := eventlog.NewLog("central", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	events.Add(eventlog.KindTxn, "first <b>event</b>")
+	events.Add(eventlog.KindError, "second event")
+	body := getBody(newTestHandler(t, events), "GET", "/fragments/log")
+	if strings.Index(body, "second event") > strings.Index(body, "first") {
+		t.Error("newest event should come first")
+	}
+	if !strings.Contains(body, "TXN") || !strings.Contains(body, "ERROR") {
+		t.Error("kinds are missing from the table")
+	}
+	if strings.Contains(body, "<b>event</b>") {
+		t.Error("message must be HTML-escaped")
+	}
+}
+
+func TestLogFragmentWithNoEventsOrNoLog(t *testing.T) {
+	empty, err := eventlog.NewLog("central", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, events := range []*eventlog.Log{empty, nil} {
+		body := getBody(newTestHandler(t, events), "GET", "/fragments/log")
+		if !strings.Contains(body, "no events yet") {
+			t.Errorf("expected the empty row, got %q", body)
+		}
+	}
+}
+
+func TestAdminDownAndUpAreLogged(t *testing.T) {
+	events, err := eventlog.NewLog("central", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := newTestHandler(t, events)
+	getBody(h, "POST", "/admin/down")
+	getBody(h, "POST", "/admin/up")
+	recent := events.Recent(10)
+	if len(recent) != 2 || recent[0].Kind != eventlog.KindNode || recent[1].Kind != eventlog.KindNode {
+		t.Fatalf("expected two NODE events, got %+v", recent)
+	}
+	if !strings.Contains(recent[1].Message, "DOWN") || !strings.Contains(recent[0].Message, "UP") {
+		t.Errorf("unexpected messages %+v", recent)
+	}
+}
+
+func TestDownMessage(t *testing.T) {
+	if downMessage(true) == downMessage(false) {
+		t.Error("down and up messages must differ")
+	}
+}
+
+func TestStylesheetIsServed(t *testing.T) {
+	h := newTestHandler(t, nil)
+	getBody(h, "POST", "/admin/down")
+	body := getBody(h, "GET", "/static/style.css")
+	if !strings.Contains(body, "--accent") {
+		t.Error("style.css was not served")
+	}
+	page := getBody(h, "GET", "/")
+	if !strings.Contains(page, `href="/static/style.css"`) || strings.Contains(page, "<style>") {
+		t.Error("the page should link the stylesheet and have no inline style block")
 	}
 }

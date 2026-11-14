@@ -38,20 +38,6 @@ func Open(ctx context.Context, dsn string) (*sql.DB, error) {
 	return nil, fmt.Errorf("database not reachable: %w", pingErr)
 }
 
-// WithTx runs fn in a transaction at the given isolation level, committing if
-// fn returns nil and rolling back otherwise.
-func WithTx(ctx context.Context, d *sql.DB, level sql.IsolationLevel, fn func(tx *sql.Tx) error) error {
-	tx, err := d.BeginTx(ctx, &sql.TxOptions{Isolation: level})
-	if err != nil {
-		return err
-	}
-	if err := fn(tx); err != nil {
-		_ = tx.Rollback()
-		return err
-	}
-	return tx.Commit()
-}
-
 // Migrate executes every *.sql file in files, in filename order. Each file must
 // contain exactly one (idempotent) statement.
 func Migrate(ctx context.Context, d *sql.DB, files fs.FS) error {

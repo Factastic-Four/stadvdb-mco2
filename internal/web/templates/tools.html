@@ -1,0 +1,84 @@
+{{define "trip-tools"}}
+<div hx-ext="trip-forms" hx-target="#result" hx-swap="textContent" hx-include="#settings">
+  <h2>Trip tools</h2>
+
+  <fieldset id="settings" class="settings">
+    <legend>Transaction settings</legend>
+    <label>Isolation level
+      <select id="isolation" name="isolation" required>
+        {{if not .Isolation.Selected}}
+        <option value="" selected disabled>choose a level</option>{{end}}
+        {{$selected := .Isolation.Selected}}
+        {{range .Isolation.Levels}}
+        <option value="{{.}}"{{if eq . $selected}} selected{{end}}>{{.}}</option>{{end}}
+      </select>
+    </label>
+    <label>Hold before commit
+      <select name="hold_ms" required>
+        <option value="0" selected>0 (no hold)</option>
+        <option value="500">0.5 s</option>
+        <option value="1000">1 s</option>
+        <option value="2000">2 s</option>
+        <option value="3000">3 s</option>
+        <option value="5000">5 s</option>
+        <option value="10000">10 s</option>
+      </select>
+    </label>
+  </fieldset>
+
+  <form class="tool" id="lookup-form">
+    <h3>Look up or delete</h3>
+    <label>trip_id <input type="number" name="trip_id" min="1" required></label>
+    <button type="submit" hx-post="/api/trips/{id}/read">Look up</button>
+    <button type="submit" class="danger" hx-post="/api/trips/{id}/delete"
+            hx-confirm="Delete this trip?">Delete</button>
+  </form>
+
+  <form class="tool" hx-post="/api/trips/{id}/update">
+    <h3>Edit one field</h3>
+    <label>trip_id <input type="number" name="trip_id" min="1" required></label>
+    <label>Field
+      <select name="field" required>
+        <option value="fare_amount">fare_amount</option>
+        <option value="pu_location_id">pu_location_id</option>
+        <option value="taxi_type">taxi_type</option>
+      </select>
+    </label>
+    <label>New value <input type="number" name="value" step="any" required></label>
+    <button type="submit">Update</button>
+  </form>
+
+  <form class="tool" hx-post="/api/trips">
+    <h3>Insert</h3>
+    <label>taxi_type
+      <select name="taxi_type" required>
+        <option value="1">1 (yellow)</option>
+        <option value="2">2 (green)</option>
+      </select>
+    </label>
+    <label>pickup_datetime
+      <input type="text" name="pickup_datetime" required placeholder="2025-03-01 10:20:30"
+             pattern="\d{4}-\d\d-\d\d \d\d:\d\d:\d\d">
+    </label>
+    <label>pu_location_id <input type="number" name="pu_location_id" min="1" required></label>
+    <label>fare_amount <input type="number" name="fare_amount" min="0" step="0.01" required></label>
+    <button type="submit">Insert</button>
+  </form>
+
+  <h3>Result</h3>
+  <pre id="result" class="result">The answer of the last request appears here.</pre>
+</div>
+{{end}}
+
+{{define "run-cases"}}
+<div hx-ext="trip-forms" hx-target="#case-result" hx-swap="textContent">
+  <h2>Run case</h2>
+  {{range .CaseGroups}}
+  <div class="case-row">
+    <span class="case-label">{{.Label}}</span>
+    {{range .IDs}}<button type="button" hx-post="/admin/run-case/{{.}}">{{.}}</button>{{end}}
+  </div>
+  {{end}}
+  <pre id="case-result" class="result">The answer of the last case appears here.</pre>
+</div>
+{{end}}

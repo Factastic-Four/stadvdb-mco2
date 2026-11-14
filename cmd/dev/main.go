@@ -1,7 +1,8 @@
 // Command dev holds the helper commands that work the same on Linux, macOS and
 // Windows (so nobody needs make):
 //
-//	go run ./cmd/dev setup   create .env, start the 3 nodes, load the sample if present, print row counts
+//	go run ./cmd/dev setup   create .env, start the 3 nodes, load the sample if present,
+//	                         print row counts
 //	go run ./cmd/dev nuke    the pre-flight checklist: runs exactly what CI runs
 package main
 
@@ -14,28 +15,50 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"stadvdb-mco2/internal/envfile"
 )
 
-const composeFile = "deploy/docker-compose.yml"
+const (
+	composeFile = "deploy/docker-compose.yml"
+	usage       = "usage: go run ./cmd/dev setup|nuke|stats|demo|cloudcheck [ENV_FILE]"
+)
+
+var maxExtraArguments = map[string]int{"cloudcheck": 1}
+
+const skipLoadSampleFormat = "  skip Load sample: %s not found " +
+	"(see data/README.md, then run `go run ./cmd/loadsample`)\n"
 
 func main() {
-	if len(os.Args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: go run ./cmd/dev setup|nuke")
-		os.Exit(2)
+	os.Exit(run(os.Args[1:]))
+}
+
+func run(args []string) int {
+	if len(args) < 1 {
+		fmt.Fprintln(os.Stderr, usage)
+		return 2
 	}
-	var ok bool
-	switch os.Args[1] {
-	case "setup":
-		ok = setup()
-	case "nuke":
-		ok = nuke()
-	default:
-		fmt.Fprintf(os.Stderr, "unknown command %q (want setup or nuke)\n", os.Args[1])
-		os.Exit(2)
+	commands := map[string]func(extra []string) bool{
+		"setup":      func([]string) bool { return setup() },
+		"nuke":       func([]string) bool { return nuke() },
+		"stats":      func([]string) bool { return stats() },
+		"demo":       func([]string) bool { return demo() },
+		"cloudcheck": cloudcheck,
 	}
-	if !ok {
-		os.Exit(1)
+	command, found := commands[args[0]]
+	if !found {
+		fmt.Fprintf(os.Stderr, "unknown command %q (want setup, nuke, stats, demo or cloudcheck)\n",
+			args[0])
+		return 2
 	}
+	if len(args)-1 > maxExtraArguments[args[0]] {
+		fmt.Fprintln(os.Stderr, usage)
+		return 2
+	}
+	if !command(args[1:]) {
+		return 1
+	}
+	return 0
 }
 
 // nuke runs the same checks as .github/workflows/ci.yml.
@@ -78,14 +101,15 @@ func setup() bool {
 	} else {
 		fmt.Println("  ok   .env already exists")
 	}
-	env := loadEnvFile(".env")
+	env := envfile.Load(".env")
 
 	for _, step := range []struct {
 		label string
 		args  []string
 	}{
 		{"Docker is running", []string{"docker", "info"}},
-		{"Start 3 MySQL + 3 nodes (first start takes a minute or two)", []string{"docker", "compose", "-f", composeFile, "up", "-d", "--build", "--wait"}},
+		{"Start 3 MySQL + 3 nodes (first start takes a minute or two)",
+			[]string{"docker", "compose", "-f", composeFile, "up", "-d", "--build", "--wait"}},
 	} {
 		if output, err := runStep(step.label, env, step.args...); err != nil {
 			fmt.Printf("  FAILED %s\n%s\n", step.label, output)
@@ -93,9 +117,9 @@ func setup() bool {
 		}
 	}
 
-	csvPath := valueOr(env, "SAMPLE_CSV", "data/sample.csv")
+	csvPath := envfile.Value(env, "SAMPLE_CSV", "data/sample.csv")
 	if _, err := os.Stat(csvPath); err != nil {
-		fmt.Printf("  skip Load sample: %s not found (see data/README.md, then run `go run ./cmd/loadsample`)\n", csvPath)
+		fmt.Printf(skipLoadSampleFormat, csvPath)
 	} else if output, err := runStep("Load sample", env, "go", "run", "./cmd/loadsample"); err != nil {
 		fmt.Printf("  FAILED Load sample\n%s\n", output)
 		return false
@@ -104,10 +128,14 @@ func setup() bool {
 	}
 
 	for _, node := range []struct{ name, url string }{
-		{"central", valueOr(env, "CENTRAL_URL", "http://127.0.0.1:8081")},
-		{"frag2", valueOr(env, "FRAG2_URL", "http://127.0.0.1:8082")},
-		{"frag3", valueOr(env, "FRAG3_URL", "http://127.0.0.1:8083")},
+		{"central", envfile.Value(env, "CENTRAL_URL", "")},
+		{"frag2", envfile.Value(env, "FRAG2_URL", "")},
+		{"frag3", envfile.Value(env, "FRAG3_URL", "")},
 	} {
+		if node.url == "" {
+			fmt.Printf("  FAILED %s: set %s_URL in .env\n", node.name, strings.ToUpper(node.name))
+			return false
+		}
 		rows, err := rowCount(node.url)
 		if err != nil {
 			fmt.Printf("  FAILED %s status: %v\n", node.name, err)
@@ -131,31 +159,6 @@ func runStep(label string, env []string, args ...string) (string, error) {
 		fmt.Printf("  ok   %s (%.1fs)\n", label, time.Since(started).Seconds())
 	}
 	return buffer.String(), err
-}
-
-// loadEnvFile reads KEY=VALUE lines (skipping blanks and # comments) as "KEY=VALUE" strings.
-func loadEnvFile(path string) []string {
-	content, err := os.ReadFile(path)
-	if err != nil {
-		return nil
-	}
-	var pairs []string
-	for _, line := range strings.Split(string(content), "\n") {
-		line = strings.TrimSpace(line)
-		if line != "" && !strings.HasPrefix(line, "#") && strings.Contains(line, "=") {
-			pairs = append(pairs, line)
-		}
-	}
-	return pairs
-}
-
-func valueOr(pairs []string, key, fallback string) string {
-	for _, pair := range pairs {
-		if value, found := strings.CutPrefix(pair, key+"="); found {
-			return value
-		}
-	}
-	return fallback
 }
 
 func rowCount(baseURL string) (int64, error) {

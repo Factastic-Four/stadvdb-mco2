@@ -1,7 +1,23 @@
-{{define "content"}}
-<h2>Status</h2>
+{{define "index-page"}}
 {{template "status" .Status}}
 
-<h2>Log</h2>
-<div hx-get="/fragments/log" hx-trigger="load, every 2s" hx-swap="innerHTML">loading…</div>
+<div class="columns">
+  <div class="column">
+    {{template "trip-tools" .}}
+    {{template "run-cases" .}}
+  </div>
+  <div class="column">
+    <h2>Trips</h2>
+    <input type="search" name="search" class="search" placeholder="search by trip_id"
+           aria-label="search by trip_id" hx-get="/fragments/trips"
+           hx-trigger="input changed delay:300ms, search" hx-target="#trips"
+           hx-swap="outerHTML">
+    <div id="trips" hx-get="{{.TripsURL}}" hx-trigger="load" hx-swap="outerHTML">loading…</div>
+
+    <h2>Log</h2>
+    <div class="logbox" hx-get="/fragments/log" hx-trigger="load, every 2s" hx-swap="innerHTML">
+      loading…
+    </div>
+  </div>
+</div>
 {{end}}

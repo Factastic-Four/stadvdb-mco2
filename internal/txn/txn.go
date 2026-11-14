@@ -15,8 +15,8 @@ import (
 // (optionally holding it open for HoldMillis to create overlap in tests) and
 // return the row plus the version seen. On central read locally; on a fragment
 // node read locally if the row belongs here, else forward to the owner.
-func Read(ctx context.Context, d *sql.DB, level sql.IsolationLevel, tripID int64) error {
-	return db.ErrNotImplemented
+func Read(ctx context.Context, d *sql.DB, opts Options, tripID int64) (Trip, error) {
+	return Trip{}, db.ErrNotImplemented
 }
 
 // Update changes fields of one trip and queues its replication.
@@ -25,15 +25,25 @@ func Read(ctx context.Context, d *sql.DB, level sql.IsolationLevel, tripID int64
 // UPDATE the row, apply the change, bump version, call replication.Enqueue for
 // every target node, commit. Support a HoldMillis delay before commit so tests
 // can force overlapping write+write and read+write cases.
-func Update(ctx context.Context, d *sql.DB, level sql.IsolationLevel, tripID int64, fields map[string]any) error {
-	return db.ErrNotImplemented
+func Update(
+	ctx context.Context, d *sql.DB, opts Options, tripID int64, fields UpdateFields,
+) (Trip, error) {
+	return Trip{}, db.ErrNotImplemented
 }
 
 // Delete removes one trip and queues its replication.
 //
 // TODO: same shape as Update, with op DELETE.
-func Delete(ctx context.Context, d *sql.DB, level sql.IsolationLevel, tripID int64) error {
-	return db.ErrNotImplemented
+func Delete(ctx context.Context, d *sql.DB, opts Options, tripID int64) (int, error) {
+	return 0, db.ErrNotImplemented
+}
+
+// Insert adds one trip and queues its replication.
+//
+// TODO (team decision, see docs/DESIGN.md): how a new trip_id is allocated. trip.TripID is 0
+// when the client did not send one.
+func Insert(ctx context.Context, d *sql.DB, opts Options, trip Trip) (Trip, error) {
+	return Trip{}, db.ErrNotImplemented
 }
 
 // RunConcurrent runs the given functions at the same time and waits for all.

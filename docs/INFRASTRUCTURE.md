@@ -60,7 +60,10 @@ Defined in `deploy/docker-compose.yml`. Each MySQL has its own named volume (`my
 | `NODE_ID` | label shown in the UI, defaults to the role |
 | `DATABASE_DSN` | go-sql-driver/mysql DSN of this node's MySQL (required) |
 | `PEER_CENTRAL_URL`, `PEER_FRAG2_URL`, `PEER_FRAG3_URL` | base URLs of the nodes (read now, used once replication is implemented) |
-| `LISTEN_ADDR` | default `:8080` |
+| `LISTEN_ADDR` | required, for example `:8080` (the Docker files set it for you) |
+| `DEFAULT_ISOLATION` | isolation level for trip requests that send no `?isolation=` (RU, RC, RR, SER or the full name). Empty means the parameter is required. The team sets it after the isolation experiment |
+| `CLUSTER_SECRET` | optional shared secret. When set, `/admin/*` and `/internal/*` need the header `X-Cluster-Secret`; `/healthz` and `/api/status` stay open. Empty (the default in code) checks nothing. Use the same value on all three nodes |
+| `PEER_TIMEOUT_MS` | timeout for node-to-node calls, 100 to 30000, default 2000. Anything else stops the node at startup |
 
 **Host tools** (`.env`, copied from `.env.example`; read by `cmd/dev`, `cmd/loadsample`, `cmd/testrunner` and by `make`):
 
@@ -130,7 +133,7 @@ The repo has no per-machine compose file. For separate machines use one machine 
    set -a; . ./frag2.env; set +a
    ./node
    ```
-4. **Ports.** 8080/tcp (or your `LISTEN_ADDR`): open to the other two nodes and to whoever runs `testrunner`. MySQL 3306: bound to localhost, not public. `loadsample` needs all three MySQL servers: use SSH tunnels (`ssh -L 3307:127.0.0.1:3306 user@central-host`, and 3308/3309 for the others) or open 3306 to your IP temporarily.
+4. **Ports.** 8080/tcp (or your `LISTEN_ADDR`): open to the other two nodes and to whoever runs `testrunner`. MySQL 3306: bound to localhost, not public. Load each machine's data locally with `loadsample -node ROLE` (no remote MySQL access needed): see [DEPLOY-CLOUD.md](./DEPLOY-CLOUD.md). Without `-node`, `loadsample` still loads all three databases from one machine.
 5. **Verify** from each node to each other node:
    ```bash
    curl http://<other-host>:8080/healthz
@@ -213,3 +216,11 @@ All fixes are not tested here.
 | Slow builds or MySQL on Windows | Repo is under `/mnt/c/...` in WSL. Clone into the WSL filesystem |
 | Podman instead of Docker | Untested. Try `make up COMPOSE="podman compose -f deploy/docker-compose.yml"`; `up --wait` may behave differently. Rootless Podman did not start on the authoring machine. Docker is the supported path |
 | Changed the dev password and nothing changed | The password is set on first initialisation only: `down -v` |
+
+### Cluster secret: basic protection only
+
+`CLUSTER_SECRET` keeps casual or accidental calls away from `/admin/*` and `/internal/*`. It is
+not real security. The web page embeds the secret in its `hx-headers` attribute so the Crash and
+Recover buttons work, so anyone who can open a node's page can read it. Traffic is plain HTTP
+without TLS, and the dev value in `deploy/env/*.env` and `.env.example` is public. Set your own
+value on the three machines and keep the nodes on a private network.

@@ -1,0 +1,62 @@
+# One node and its own MySQL, for one machine of a 3-machine deployment.
+#
+#   docker compose -f deploy/docker-compose.node.yml --env-file deploy/env/frag2.cloud.env \
+#     up -d --build --wait
+#
+# Everything is read from the env file given with --env-file. Only the node HTTP port is
+# published: MySQL stays inside the compose network. See docs/DEPLOY-CLOUD.md.
+name: mco2-node
+
+x-node-environment: &node-environment
+  NODE_ROLE: ${NODE_ROLE:?set NODE_ROLE in the env file}
+  NODE_ID: ${NODE_ID:-${NODE_ROLE}}
+  LISTEN_ADDR: ":8080"
+  DATABASE_DSN: root:${MYSQL_ROOT_PASSWORD}@tcp(mysql:3306)/${MYSQL_DATABASE:-mco2}?parseTime=true
+  PEER_CENTRAL_URL: ${PEER_CENTRAL_URL:?set PEER_CENTRAL_URL in the env file}
+  PEER_FRAG2_URL: ${PEER_FRAG2_URL:?set PEER_FRAG2_URL in the env file}
+  PEER_FRAG3_URL: ${PEER_FRAG3_URL:?set PEER_FRAG3_URL in the env file}
+  CLUSTER_SECRET: ${CLUSTER_SECRET:-}
+  PEER_TIMEOUT_MS: ${PEER_TIMEOUT_MS:-2000}
+  DEFAULT_ISOLATION: ${DEFAULT_ISOLATION:-}
+
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in the env file}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-mco2}
+    volumes: ["mysql-data:/var/lib/mysql"]
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  node:
+    build: { context: .., dockerfile: deploy/Dockerfile }
+    restart: unless-stopped
+    environment: *node-environment
+    ports: ["${NODE_PORT:-8080}:8080"]
+    depends_on:
+      mysql: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  loadsample:
+    profiles: ["tools"]
+    build: { context: .., dockerfile: deploy/Dockerfile }
+    entrypoint: ["/usr/local/bin/loadsample"]
+    command: ["-node", "${NODE_ROLE:?set NODE_ROLE in the env file}"]
+    environment:
+      <<: *node-environment
+      SAMPLE_CSV: /data/sample.csv
+    volumes: ["../data:/data:ro"]
+    depends_on:
+      mysql: { condition: service_healthy }
+
+volumes:
+  mysql-data:

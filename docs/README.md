@@ -42,6 +42,8 @@ A course project for STADVDB. The goal:
 - [Workflow and Contributing](./CONTRIBUTING.md): how we work, commit, and hand off. **Read this first.**
 - [Infrastructure and CI](./INFRASTRUCTURE.md): Docker, environment variables, deploying on 3 machines, GitHub setup, troubleshooting.
 - [Design decisions](./DESIGN.md), [Algorithms](./ALGORITHMS.md), [Test plan](./TEST-PLAN.md): the report material.
+- [Demo script](./DEMO.md): click-by-click steps for the live demo.
+- [Deploying on CCS Cloud](./DEPLOY-CLOUD.md): three machines, Docker or bare binary, checklist and rollback.
 - [AI usage record](./AI-USAGE.md): per-member record for the report.
 
 ## Project Structure
@@ -49,13 +51,15 @@ A course project for STADVDB. The goal:
 | Directory           | Description                                                       |
 | :------------------ | :---------------------------------------------------------------- |
 | `cmd/node/`         | Node server (one binary, role chosen by env vars)                 |
-| `cmd/testrunner/`   | Runs the concurrency and failure cases, writes logs to `results/` |
+| `cmd/testrunner/`   | Runs the concurrency and failure cases, writes `results/<stamp>.{log,json,csv}` |
+| `notebooks/`        | `results.ipynb`: pass/fail table and conflict counts from the results CSV |
 | `cmd/loadsample/`   | One-time bootstrap: loads the CSV into central and the fragments  |
-| `cmd/dev/`          | `setup` and `nuke` helper commands (same on every OS)             |
-| `internal/`         | `config`, `db`, `fragment`, `replication`, `recovery`, `txn`, `api`, `web` |
+| `cmd/dev/`          | `setup`, `nuke`, `stats` and `demo` helper commands (same on every OS) |
+| `scripts/`          | `etl/build_clean.py` (download and clean TLC data), `build_sample.py` |
+| `internal/`         | `config`, `db`, `fragment`, `sample` (CSV format), `harness` (test helpers), `replication`, `recovery`, `txn`, `api`, `web` |
 | `migrations/`       | SQL applied automatically when a node starts                      |
-| `deploy/`           | Compose file, Dockerfile, per-node env examples                   |
-| `data/`             | Sample CSV. Contents are gitignored                               |
+| `deploy/`           | Local and one-node Compose files, Dockerfile, env examples, `bare/` (no Docker) |
+| `data/`             | Raw, cleaned and sample data. Contents are gitignored             |
 | `results/`          | Test logs. Contents are gitignored                                |
 | `report/`           | Technical report sources. PDFs are gitignored                     |
 | `notes/`            | Working notes, test observations, meeting notes                   |
@@ -68,7 +72,15 @@ A course project for STADVDB. The goal:
 ```bash
 go run ./cmd/dev setup     # .env, 3 MySQL + 3 nodes, sample load if data/sample.csv exists
 go run ./cmd/dev nuke      # pre-flight: the same checks CI runs
-go run ./cmd/testrunner    # writes results/<timestamp>.{log,json}
+go run ./cmd/testrunner    # writes results/<timestamp>.{log,json,csv}
+go run ./cmd/testrunner -only C1-RU,F1 -runs 1   # a few cases, once each
+uv sync --project scripts
+uv run --project scripts python scripts/etl/build_clean.py   # download + clean TLC 2025
+uv run --project scripts python scripts/build_sample.py      # data/sample.csv
+go run ./cmd/dev stats     # rows per month, taxi type and fragment (CSV and nodes)
+go run ./cmd/dev demo      # demo preflight: nodes, row counts, URLs (make demo)
+go run ./cmd/dev cloudcheck [ENV_FILE]   # on a cloud machine: secret, local DB, /healthz of all nodes
+make build-linux           # static linux/amd64 binaries in bin/ for machines without Docker or Go
 ```
 
 That is the whole setup, the same in PowerShell, macOS and Linux (with `make`, the same steps are `make setup`, `make nuke`, `make run-tests`). Docker must be running first. `setup` does this:

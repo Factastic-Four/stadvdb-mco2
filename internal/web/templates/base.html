@@ -1,18 +1,22 @@
 {{define "base"}}<!doctype html>
-<html lang="en">
+<html lang="en"{{if .Present}} class="present"{{end}}>
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MCO2 node: {{.NodeID}}</title>
   <script src="/static/htmx.min.js"></script>
-  <style>
-    body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 48rem; padding: 0 1rem; }
-    .up { color: #107c10; } .down { color: #c50f1f; }
-    dl { display: grid; grid-template-columns: 12rem 1fr; gap: .25rem 1rem; }
-    pre { background: #f4f4f4; padding: .75rem; min-height: 6rem; }
-  </style>
+  <script src="/static/trip-forms.js"></script>
+  <link rel="stylesheet" href="/static/style.css">
 </head>
-<body>
-  <h1>Node {{.NodeID}} ({{.Role}})</h1>
-  {{template "content" .}}
+<body{{if .HeadersJSON}} hx-headers="{{.HeadersJSON}}"{{end}}>
+  <header>
+    <h1>Node {{.NodeID}} ({{.Role}})</h1>
+    <nav>
+      <a href="/{{.NavQuery}}"{{if eq .Page "index"}} class="current"{{end}}>This node</a>
+      <a href="/cluster{{.NavQuery}}"{{if eq .Page "cluster"}} class="current"{{end}}>Cluster</a>
+    </nav>
+    <a class="toggle" href="{{.ToggleURL}}">{{.ToggleLabel}}</a>
+  </header>
+  {{if eq .Page "cluster"}}{{template "cluster-page" .}}{{else}}{{template "index-page" .}}{{end}}
 </body>
 </html>{{end}}

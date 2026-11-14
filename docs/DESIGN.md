@@ -38,6 +38,10 @@ Each section has a **Status** line. Everything marked OPEN must be settled befor
   - Not a consensus system: no automatic leader election, no partition tolerance guarantees.
   - Results come from a sample (a few hundred thousand rows) on a local setup, not from three physical machines unless noted.
   - `docker-compose.yml` uses dev passwords and no TLS/auth.
+  - `CLUSTER_SECRET` is basic protection only: it is shown in the node's web page (for the htmx buttons) and sent over plain HTTP.
+  - Crash testing: the Crash and Recover buttons only set a flag in the application. The process and MySQL keep running, so a real crash (kill -9 in the middle of a transaction, a stopped container, a power loss) is not what we test. A real stop with `CRASH_MODE=docker` is closer but only works for containers on the machine that runs the testrunner.
+  - Single machine Docker: the local setup runs all three nodes on one computer and one Docker engine. They share the CPU, disk and clock, and the network between them never fails or slows down, so timings and lock-wait results are not representative of three separate machines.
+  - Basic cluster secret: one shared `CLUSTER_SECRET`, sent over plain HTTP and shown in the node's web page. It keeps casual calls out of `/admin` and `/internal`, but it is not authentication. There is no TLS, no per-node identity and no rate limit.
 
 ## Open decisions summary
 1. Fragmentation criterion

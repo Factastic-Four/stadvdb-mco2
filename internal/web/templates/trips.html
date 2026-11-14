@@ -1,0 +1,28 @@
+{{define "trips"}}<div id="trips" hx-get="{{.SelfURL}}" hx-trigger="every 3s" hx-swap="outerHTML">
+  {{if .Message}}<p class="note">{{.Message}}</p>{{end}}
+  <div class="table-wrap">
+  <table class="grid">
+    <thead><tr>
+      <th>trip_id</th><th>taxi_type</th><th>pickup_datetime</th><th>pu_location_id</th>
+      <th>fare_amount</th><th>pickup_month</th><th>version</th><th>updated_at</th>
+    </tr></thead>
+    <tbody>
+    {{range .Rows}}<tr{{if gt .Version 1}} class="changed"{{end}}>
+      <td>{{.TripID}}</td><td>{{.TaxiType}}</td><td>{{.Pickup}}</td><td>{{.PULocationID}}</td>
+      <td>{{.Fare}}</td><td>{{.PickupMonth}}</td><td>{{.Version}}</td><td>{{.UpdatedAt}}</td>
+    </tr>
+    {{else}}<tr><td colspan="8" class="empty">
+      {{if .Available}}no trips here yet: run <code>go run ./cmd/dev setup</code>
+      to load the sample, or insert one with the form{{else}}unavailable{{end}}
+    </td></tr>
+    {{end}}</tbody>
+  </table>
+  </div>
+  <div class="pager">
+    {{if .HasPrev}}<button type="button" hx-get="{{.PrevURL}}" hx-target="#trips"
+                           hx-swap="outerHTML">Previous</button>{{end}}
+    {{if .Rows}}<span>rows {{.FirstRow}} to {{.LastRow}}</span>{{end}}
+    {{if .HasNext}}<button type="button" hx-get="{{.NextURL}}" hx-target="#trips"
+                           hx-swap="outerHTML">Next</button>{{end}}
+  </div>
+</div>{{end}}

@@ -13,20 +13,33 @@ import (
 	"time"
 
 	"stadvdb-mco2/internal/config"
+	"stadvdb-mco2/internal/eventlog"
+	"stadvdb-mco2/internal/peer"
 	"stadvdb-mco2/internal/replication"
+	"stadvdb-mco2/internal/status"
 	"stadvdb-mco2/internal/web"
 )
 
 type Server struct {
-	cfg   config.Config
-	db    *sql.DB
-	tmpl  *template.Template
-	down  atomic.Bool // simulated crash flag, toggled by /admin/down and /admin/up
-	recvr *replication.Receiver
+	cfg    config.Config
+	db     *sql.DB
+	tmpl   *template.Template
+	down   atomic.Bool // simulated crash flag, toggled by /admin/down and /admin/up
+	recvr  *replication.Receiver
+	events *eventlog.Log
+	store  Store
+	lister Lister
+	peers  Peers
 }
 
-func New(cfg config.Config, d *sql.DB, tmpl *template.Template) *Server {
-	return &Server{cfg: cfg, db: d, tmpl: tmpl, recvr: &replication.Receiver{DB: d}}
+const logPanelSize = 50
+
+func New(cfg config.Config, d *sql.DB, tmpl *template.Template, events *eventlog.Log) *Server {
+	recvr := &replication.Receiver{DB: d}
+	return &Server{
+		cfg: cfg, db: d, tmpl: tmpl, recvr: recvr, events: events,
+		store: txnStore{db: d}, lister: dbLister{db: d}, peers: peer.NewClient(cfg),
+	}
 }
 
 // Down reports whether the node is in simulated-crash mode.
@@ -40,14 +53,23 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/status", s.apiStatus)
 	mux.HandleFunc("GET /fragments/status", s.statusFragment)
 	mux.HandleFunc("GET /fragments/log", s.logFragment)
+	mux.HandleFunc("GET /fragments/trips", s.tripsFragment)
+	mux.HandleFunc("GET /fragments/cluster", s.clusterFragment)
+	mux.HandleFunc("GET /fragments/cluster-log", s.clusterLogFragment)
+	mux.HandleFunc("POST /admin/cluster/{role}/{action}", s.adminCluster)
+	mux.HandleFunc("GET /internal/events", s.internalEvents)
+	mux.HandleFunc("GET /internal/trips/{id}", s.internalTrip)
+	mux.HandleFunc("GET /cluster", s.cluster)
+	mux.HandleFunc("POST /admin/run-case/{id}", s.runCase)
 	mux.HandleFunc("POST /admin/down", s.adminSetDown(true))
 	mux.HandleFunc("POST /admin/up", s.adminSetDown(false))
 
+	mux.HandleFunc("POST /api/trips", s.tripInsert)
 	mux.HandleFunc("POST /api/trips/{id}/read", s.tripRead)
 	mux.HandleFunc("POST /api/trips/{id}/update", s.tripUpdate)
 	mux.HandleFunc("POST /api/trips/{id}/delete", s.tripDelete)
 	mux.Handle("POST /internal/replicate", s.recvr)
-	return s.simulatedCrash(mux)
+	return s.requireSecret(s.simulatedCrash(mux))
 }
 
 // simulatedCrash answers 503 to everything that would touch the database or a
@@ -57,7 +79,8 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) simulatedCrash(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.Down() && !crashExempt(r.URL.Path) {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "node is down (simulated crash)"})
+			writeJSON(w, http.StatusServiceUnavailable,
+				map[string]string{"error": "node is down (simulated crash)"})
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -65,23 +88,17 @@ func (s *Server) simulatedCrash(next http.Handler) http.Handler {
 }
 
 func crashExempt(path string) bool {
-	return path == "/" || path == "/healthz" || path == "/api/status" ||
+	return path == "/" || path == "/cluster" || path == "/healthz" ||
+		path == "/internal/events" || path == "/api/status" ||
 		strings.HasPrefix(path, "/admin/") || strings.HasPrefix(path, "/static/") ||
 		strings.HasPrefix(path, "/fragments/")
 }
 
-type Status struct {
-	Role          string `json:"role"`
-	NodeID        string `json:"node_id"`
-	Up            bool   `json:"up"`
-	DBOK          bool   `json:"db_ok"`
-	RowCount      int64  `json:"row_count"`
-	PendingOutbox int64  `json:"pending_outbox"`
-	Error         string `json:"error,omitempty"`
-}
-
-func (s *Server) status(ctx context.Context) Status {
-	st := Status{Role: s.cfg.Role, NodeID: s.cfg.NodeID, Up: !s.Down()}
+func (s *Server) status(ctx context.Context) status.Status {
+	st := status.Status{
+		Role: s.cfg.Role, NodeID: s.cfg.NodeID, Up: !s.Down(),
+		DefaultIsolation: s.cfg.DefaultIsolation,
+	}
 	if !st.Up {
 		return st // while "crashed" we do not touch the database
 	}
@@ -103,8 +120,12 @@ func (s *Server) status(ctx context.Context) Status {
 }
 
 func (s *Server) index(w http.ResponseWriter, r *http.Request) {
-	st := s.status(r.Context())
-	s.render(w, "base", map[string]any{"NodeID": s.cfg.NodeID, "Role": s.cfg.Role, "Status": st})
+	page := s.basePage("index", presentRequested(r))
+	page["Status"] = s.status(r.Context())
+	page["Isolation"] = s.isolationChoices()
+	page["CaseGroups"] = caseGroups()
+	page["TripsURL"] = tripsURL("", 0)
+	s.render(w, "base", page)
 }
 
 func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
@@ -122,7 +143,14 @@ func (s *Server) statusFragment(w http.ResponseWriter, r *http.Request) {
 // logFragment is the auto-refreshing log panel.
 // TODO: show the most recent replication_log entries and recovery events of this node.
 func (s *Server) logFragment(w http.ResponseWriter, r *http.Request) {
-	s.render(w, "log", "(log panel placeholder: no events recorded yet)")
+	s.render(w, "log", s.events.Recent(logPanelSize))
+}
+
+func downMessage(down bool) string {
+	if down {
+		return "node is DOWN (simulated crash)"
+	}
+	return "node is UP again"
 }
 
 // adminSetDown flips the simulated crash flag. htmx callers get the refreshed
@@ -133,32 +161,13 @@ func (s *Server) logFragment(w http.ResponseWriter, r *http.Request) {
 func (s *Server) adminSetDown(down bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		s.down.Store(down)
-		log.Printf("simulated crash flag set: down=%v", down)
+		s.events.Add(eventlog.KindNode, downMessage(down))
 		if r.Header.Get("HX-Request") != "" {
 			s.render(w, "status", s.status(r.Context()))
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]bool{"down": down})
 	}
-}
-
-// tripRead must read one trip at the isolation level given in the JSON body
-// ({"isolation": "REPEATABLE READ", "hold_ms": 0}) and return the row and its version.
-// TODO: call txn.Read; return 404 when the row does not exist on this node.
-func (s *Server) tripRead(w http.ResponseWriter, r *http.Request) { notImplemented(w) }
-
-// tripUpdate must update fields of one trip ({"isolation": ..., "hold_ms": ...,
-// "fields": {"fare_amount": 12.5}}), bump version, write the replication_log
-// entries in the same transaction, and return the new version.
-// TODO: call txn.Update; return 409 on deadlock/serialization failure so tests can count it.
-func (s *Server) tripUpdate(w http.ResponseWriter, r *http.Request) { notImplemented(w) }
-
-// tripDelete must delete one trip and queue the delete for replication in the same transaction.
-// TODO: call txn.Delete.
-func (s *Server) tripDelete(w http.ResponseWriter, r *http.Request) { notImplemented(w) }
-
-func notImplemented(w http.ResponseWriter) {
-	writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "not implemented"})
 }
 
 func (s *Server) render(w http.ResponseWriter, name string, data any) {

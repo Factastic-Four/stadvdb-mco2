@@ -1,0 +1,21 @@
+[project]
+name = "mco2-scripts"
+version = "0.1.0"
+description = "Download and clean the NYC TLC files, then build the sample CSV"
+requires-python = ">=3.11"
+dependencies = [
+    "pandas",
+    "pyarrow",
+    "requests",
+    "duckdb",
+]
+
+[project.optional-dependencies]
+notebook = [
+    "pandas",
+    "matplotlib",
+    "jupyter",
+]
+
+[tool.uv]
+package = false

@@ -20,10 +20,12 @@ type Entry struct {
 	TargetNode string // central | frag2 | frag3
 }
 
+const pendingCountQuery = `SELECT COUNT(*) FROM replication_log WHERE status = 'PENDING'`
+
 // PendingCount returns how many outbox entries are still PENDING.
 func PendingCount(ctx context.Context, d *sql.DB) (int64, error) {
 	var n int64
-	err := d.QueryRowContext(ctx, `SELECT COUNT(*) FROM replication_log WHERE status = 'PENDING'`).Scan(&n)
+	err := d.QueryRowContext(ctx, pendingCountQuery).Scan(&n)
 	return n, err
 }
 

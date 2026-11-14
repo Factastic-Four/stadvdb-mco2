@@ -1,0 +1,223 @@
+package api
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"stadvdb-mco2/internal/db"
+	"stadvdb-mco2/internal/sample"
+	"stadvdb-mco2/internal/txn"
+)
+
+const (
+	maxBodyBytes  = 16 << 10
+	maxHoldMS     = 10000
+	maxLocationID = 32767
+	maxFareAmount = 99999999.99
+)
+
+var (
+	errBodyTooLarge = errors.New("request body is too large")
+	protectedFields = []string{"trip_id", "pickup_datetime", "pickup_month"}
+)
+
+func parseTripID(text string) (int64, error) {
+	id, err := strconv.ParseInt(text, 10, 64)
+	if err != nil || id < 1 {
+		return 0, fmt.Errorf("trip id must be a positive integer, got %q", text)
+	}
+	return id, nil
+}
+
+func parseHold(text string) (time.Duration, error) {
+	if text == "" {
+		return 0, nil
+	}
+	millis, err := strconv.Atoi(text)
+	if err != nil || millis < 0 || millis > maxHoldMS {
+		return 0, fmt.Errorf("hold_ms must be an integer from 0 to %d, got %q", maxHoldMS, text)
+	}
+	return time.Duration(millis) * time.Millisecond, nil
+}
+
+func parseOptions(query url.Values, defaultIsolation string) (txn.Options, error) {
+	name := query.Get("isolation")
+	if name == "" {
+		name = defaultIsolation
+	}
+	if name == "" {
+		return txn.Options{}, errors.New(
+			"isolation is required: add ?isolation=RC (or RU, RR, SER) or set DEFAULT_ISOLATION")
+	}
+	level, err := db.ParseIsolation(name)
+	if err != nil {
+		return txn.Options{}, err
+	}
+	hold, err := parseHold(query.Get("hold_ms"))
+	if err != nil {
+		return txn.Options{}, err
+	}
+	return txn.Options{Level: level, Hold: hold}, nil
+}
+
+func readBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		return nil, errBodyTooLarge
+	}
+	if err != nil {
+		return nil, fmt.Errorf("could not read the request body: %w", err)
+	}
+	return body, nil
+}
+
+func decodeStrict(body []byte, target any) error {
+	if len(bytes.TrimSpace(body)) == 0 {
+		return errors.New("request body is empty")
+	}
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(target); err != nil {
+		return fmt.Errorf("invalid JSON body: %w", err)
+	}
+	if decoder.More() {
+		return errors.New("invalid JSON body: more than one JSON value")
+	}
+	return nil
+}
+
+func rejectProtectedFields(body []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(body, &fields); err != nil {
+		return fmt.Errorf("invalid JSON body: %w", err)
+	}
+	for _, name := range protectedFields {
+		if _, found := fields[name]; found {
+			return fmt.Errorf("%s cannot be changed: it decides which fragment owns the trip", name)
+		}
+	}
+	return nil
+}
+
+func checkTaxiType(value int) error {
+	if value != sample.TaxiTypeYellow && value != sample.TaxiTypeGreen {
+		return fmt.Errorf("taxi_type must be 1 (yellow) or 2 (green), got %d", value)
+	}
+	return nil
+}
+
+func checkLocation(value int) error {
+	if value < 1 || value > maxLocationID {
+		return fmt.Errorf("pu_location_id must be from 1 to %d, got %d", maxLocationID, value)
+	}
+	return nil
+}
+
+func checkFare(value float64) error {
+	if value < 0 || value > maxFareAmount {
+		return fmt.Errorf("fare_amount must be from 0 to %.2f, got %v", maxFareAmount, value)
+	}
+	return nil
+}
+
+func parsePickup(text string) (time.Time, error) {
+	pickup, err := time.Parse(sample.TimeLayout, text)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("pickup_datetime must look like YYYY-MM-DD HH:MM:SS: %w", err)
+	}
+	return pickup, nil
+}
+
+func (req InsertRequest) missingFields() []string {
+	checks := []struct {
+		name   string
+		absent bool
+	}{
+		{"taxi_type", req.TaxiType == nil},
+		{"pickup_datetime", req.PickupDatetime == nil},
+		{"pu_location_id", req.PULocationID == nil},
+		{"fare_amount", req.FareAmount == nil},
+	}
+	var missing []string
+	for _, check := range checks {
+		if check.absent {
+			missing = append(missing, check.name)
+		}
+	}
+	return missing
+}
+
+func (req InsertRequest) toTrip() (txn.Trip, error) {
+	if missing := req.missingFields(); len(missing) > 0 {
+		return txn.Trip{}, fmt.Errorf("missing required field(s): %s", strings.Join(missing, ", "))
+	}
+	pickup, err := parsePickup(*req.PickupDatetime)
+	if err != nil {
+		return txn.Trip{}, err
+	}
+	for _, check := range []error{
+		checkTaxiType(*req.TaxiType), checkLocation(*req.PULocationID), checkFare(*req.FareAmount),
+	} {
+		if check != nil {
+			return txn.Trip{}, check
+		}
+	}
+	trip := txn.Trip{
+		TaxiType:       *req.TaxiType,
+		PickupDatetime: pickup,
+		PULocationID:   *req.PULocationID,
+		FareAmount:     *req.FareAmount,
+		PickupMonth:    int(pickup.Month()),
+	}
+	return withOptionalID(trip, req.TripID)
+}
+
+func withOptionalID(trip txn.Trip, id *int64) (txn.Trip, error) {
+	if id == nil {
+		return trip, nil
+	}
+	if *id < 1 {
+		return txn.Trip{}, fmt.Errorf("trip_id must be a positive integer, got %d", *id)
+	}
+	trip.TripID = *id
+	return trip, nil
+}
+
+func (req UpdateRequest) toFields() (txn.UpdateFields, error) {
+	if req.TaxiType == nil && req.PULocationID == nil && req.FareAmount == nil {
+		return txn.UpdateFields{}, errors.New(
+			"nothing to update: send taxi_type, pu_location_id or fare_amount")
+	}
+	if err := req.check(); err != nil {
+		return txn.UpdateFields{}, err
+	}
+	return txn.UpdateFields{
+		TaxiType: req.TaxiType, PULocationID: req.PULocationID, FareAmount: req.FareAmount,
+	}, nil
+}
+
+func (req UpdateRequest) check() error {
+	if req.TaxiType != nil {
+		if err := checkTaxiType(*req.TaxiType); err != nil {
+			return err
+		}
+	}
+	if req.PULocationID != nil {
+		if err := checkLocation(*req.PULocationID); err != nil {
+			return err
+		}
+	}
+	if req.FareAmount != nil {
+		return checkFare(*req.FareAmount)
+	}
+	return nil
+}

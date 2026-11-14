@@ -1,1 +1,13 @@
-{{define "log"}}<pre>{{.}}</pre>{{end}}
+{{define "log"}}<table class="grid">
+  <thead><tr><th>Time</th><th>Kind</th><th>Message</th></tr></thead>
+  <tbody>
+  {{range .}}<tr>
+    <td>{{.Time.Format "15:04:05.000"}}</td>
+    <td class="kind-{{.Kind}}">{{.Kind}}</td>
+    <td>{{.Message}}</td>
+  </tr>
+  {{else}}<tr><td colspan="3" class="empty">
+    no events yet: press Crash or run a trip action and it shows up here
+  </td></tr>
+  {{end}}</tbody>
+</table>{{end}}

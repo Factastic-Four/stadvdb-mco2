@@ -1,0 +1,21 @@
+# Example systemd unit for one node on a plain Linux machine.
+# Copy to /etc/systemd/system/mco2-node.service, then:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now mco2-node
+# The env file holds secrets: chmod 600 /etc/mco2/node.env and keep it out of git.
+[Unit]
+Description=MCO2 database node
+After=network-online.target mysql.service
+Wants=network-online.target
+
+[Service]
+User=mco2
+Group=mco2
+WorkingDirectory=/opt/mco2
+EnvironmentFile=/etc/mco2/node.env
+ExecStart=/opt/mco2/bin/node-linux-amd64
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

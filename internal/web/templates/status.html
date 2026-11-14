@@ -1,18 +1,29 @@
 {{define "status"}}
-<div id="status" hx-get="/fragments/status" hx-trigger="every 2s" hx-swap="outerHTML">
-  <dl>
-    <dt>Role</dt><dd>{{.Role}}</dd>
-    <dt>Node</dt><dd>
-      {{if .Up}}<span class="up">UP</span>{{else}}<span class="down">DOWN (simulated crash)</span>{{end}}
-    </dd>
-    <dt>Database</dt><dd>{{if .DBOK}}ok{{else if .Up}}<span class="down">error: {{.Error}}</span>{{else}}not checked{{end}}</dd>
-    <dt>Rows in trips</dt><dd>{{.RowCount}}</dd>
-    <dt>Pending outbox</dt><dd>{{.PendingOutbox}}</dd>
-  </dl>
-  {{if .Up}}
-    <button hx-post="/admin/down" hx-target="#status" hx-swap="outerHTML">Crash</button>
-  {{else}}
-    <button hx-post="/admin/up" hx-target="#status" hx-swap="outerHTML">Recover</button>
-  {{end}}
+<div id="status" class="strip" hx-get="/fragments/status" hx-trigger="every 2s" hx-swap="outerHTML">
+  <div class="stat"><span class="label">Node</span>
+    {{if .Up}}<span class="value up">UP</span>
+    {{else}}<span class="value down">DOWN</span>{{end}}
+  </div>
+  <div class="stat"><span class="label">Database</span>
+    <span class="value">
+      {{if .DBOK}}ok{{else if .Up}}<span class="down">error: {{.Error}}</span>
+      {{else}}not checked{{end}}
+    </span>
+  </div>
+  <div class="stat"><span class="label">Rows in trips</span>
+    <span class="value">{{if .Up}}{{.RowCount}}{{else}}unavailable{{end}}</span>
+  </div>
+  <div class="stat"><span class="label">Pending outbox</span>
+    <span class="value">{{if .Up}}{{.PendingOutbox}}{{else}}unavailable{{end}}</span>
+  </div>
+  <div class="stat action">
+    {{if .Up}}
+      <button class="danger" hx-post="/admin/down" hx-target="#status"
+              hx-swap="outerHTML">Crash</button>
+    {{else}}
+      <button class="go" hx-post="/admin/up" hx-target="#status"
+              hx-swap="outerHTML">Recover</button>
+    {{end}}
+  </div>
 </div>
 {{end}}

@@ -138,14 +138,39 @@ Example:
 12. We tested single-node failures. Two nodes failing at once is not covered.
 
 ## B. Recovery algorithm
-**Status: not written.**
+**Status: draft, needs team review.**
 
-1. TODO: node comes back (`POST /admin/up` or process start).
-2. TODO: find what was missed: entries still PENDING/FAILED at peers for this node.
-3. TODO: fetch/receive them in `log_id` order.
-4. TODO: apply with the same idempotent rule as step A.8.
-5. TODO: flush this node's own pending outbox.
-6. TODO: resume normal traffic; verify row counts / versions match.
+A node that comes back does not ask for a copy of the data. Its peers still hold the changes it missed as PENDING outbox rows, and their senders (A.4) deliver them. A row becomes SENT only after the target answers 200, so nothing is lost. The steps are the same on Central, Node 2 and Node 3.
+
+### B.1 Cases
+1. Case 1, Node 2 or 3 to Central fails: the node already committed the write (A.3 step 5). The outbox row for Central stays PENDING and the sender retries (A.4 step 5). The user does not notice.
+2. Case 2, Central returns after missed writes: Central runs B.2. The senders of Node 2 and Node 3 deliver their PENDING rows to Central in log_id order, and Central applies them with the conflict rule (A.5). Central's own PENDING rows for the nodes resume.
+3. Case 3, Central to Node 2 or 3 fails: same as case 1 in the other direction. Central keeps accepting writes, and the row for the node stays PENDING.
+4. Case 4, Node 2 or 3 returns after missed writes: the node runs B.2. Central's sender delivers the PENDING rows held for the node, and the node's own sender flushes its PENDING rows for Central.
+
+### B.2 Steps when a node comes back
+1. The node starts (`POST /admin/up` or process start). After a simulated crash it clears the down flag. After a real stop, MySQL first finishes its own crash recovery, which restores every committed row and the outbox rows committed with them (A.3 step 5). From this point the node answers reads and writes again. A read can be old until step 4 is done (A.7 step 5).
+2. Find what was missed: the peers hold PENDING rows whose target is this node. While the node was down, it answered 503 to `/internal/replicate`, so those rows stayed PENDING. Each peer's sender retries after at most 10 seconds (A.4 step 5) and now succeeds.
+3. Receive and apply: each peer delivers its rows in log_id order. The node applies each row with the receiver rule (A.5). A higher version applies, and a lower or identical version is skipped. An equal version with different content goes to the conflict log, and Central wins. The node answers 200 for a skip too, so the sender marks the row SENT.
+4. Flush its own outbox: the node's sender delivers its PENDING rows to each target in log_id order, including rows committed before the crash. Rows for a target that is still down stay PENDING.
+5. Resume normal traffic: nothing else is needed, because the node already answers requests from step 1.
+6. Verify (B.3).
+
+### B.3 Verification
+1. Wait until `pending_outbox` is 0 on every node that is up (`/api/status`) at two checks in a row.
+2. Check that Central's row count equals the row count of Node 2 plus Node 3 (`go run ./cmd/dev demo` does this).
+3. Check that the trips changed during the outage have the same version and values on Central and on their owner (A.6 step 3).
+4. If a check fails, the senders keep running. Wait for the outboxes to empty and check again. A difference that stays is a bug.
+5. If Central does not answer, a node does not wait for it (A.8 step 3). Its PENDING rows for Central stay PENDING until Central returns. Node 2 and Node 3 never exchange rows, so there is nothing else to wait for.
+
+### B.4 Tests
+1. Stop Central. Write on Node 2 and Node 3. Restart Central. All writes must reach Central (cases 1 and 2).
+2. Stop Node 2. Write rows of months 1 to 6 on Central. Restart Node 2. It must receive them (cases 3 and 4).
+3. Stop a node right after a write commits. After restart, the row and its outbox row must both exist, and the change must be delivered (A.3). A real stop (`CRASH_MODE=docker`) also tests MySQL's own recovery.
+4. Send the same change twice. The second copy must be skipped and answered 200, with no second conflict log row (A.5).
+5. Update the same trip on Central and on its owner at the same moment (A.6 example). Both must end with Central's value, with one conflict log row.
+6. Stop the target during delivery and restart it. Delivery must continue with no gaps and no duplicates.
+7. After every test, wait for the outboxes to empty. Then check that Central's row count equals the sum of Node 2 and Node 3, and that versions and values match (B.3).
 
 ## C. Locking, isolation and deadlock handling
 **Status: draft, needs team review.** Based on the H03 isolation experiments (cases named in brackets). Steps marked TBD depend on the update strategy in `DESIGN.md` section 2.

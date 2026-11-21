@@ -7,17 +7,101 @@
 Write these as numbered steps for the report. No source code.
 
 ## A. Update and replication algorithm
-**Status: not written.** Depends on the update strategy decision in `DESIGN.md` section 2.
+**Status: qa-pending** 
 
-1. TODO: client sends an update for trip T to node N.
-2. TODO: decide where the write is executed (N or central).
-3. TODO: begin a transaction at the chosen isolation level; lock and read T.
-4. TODO: apply the change, increment `version`.
-5. TODO: insert one `replication_log` row per target node in the same transaction.
-6. TODO: commit; answer the client.
-7. TODO: sender picks PENDING rows in `log_id` order per target, POSTs `/internal/replicate`.
-8. TODO: receiver applies idempotently (skip if local `version` >= incoming), answers 200.
-9. TODO: sender marks the row SENT, or increments `attempts` and retries / marks FAILED.
+Multi-master with row ownership. Central holds every row. Node 2 holds months 1 to 6. Node 3 holds 
+months 7 to 12. Replication is lazy: a node commits first, then sends the change to the other side.
+
+### A.1 Rules
+1. The owner of a row is Node 2 or Node 3, chosen by the pickup month.
+2. Every row has two copies: one on Central and one on its owner.
+3. The pickup month of a trip never changes after the trip is created.
+4. Each node creates new trip IDs from its own range, so two nodes never create the same ID.
+5. A delete sets the deleted flag and adds 1 to version. No row is removed.
+6. The version starts at 1 and goes up by 1 on every change.
+
+### A.2 Where a write runs
+1. The user sends a write for trip T to node N.
+2. If N holds T, N runs the write locally (A.3). An insert runs on the owner of its month, or on 
+    Central.
+3. If N does not hold T, N forwards the write to Central with a timeout.
+4. If Central does not answer, N rejects the write with 503. N does not retry.
+5. Central runs the write locally (A.3) and answers N. N answers the user.
+
+### A.3 Local write transaction
+1. Begin a transaction at the chosen isolation level (C.2).
+2. Lock T, apply the change and add 1 to version (C.5 or C.6). An insert creates the row with 
+    version 1.
+3. Choose the target. If the node is Central, the target is the owner of T.
+   Otherwise, the target is Central.
+4. Insert one outbox row with status PENDING. It holds the target, the
+   operation, the full new row and the version.
+5. Commit and answer the user. The user does not wait for replication.
+
+### A.4 Sender (one per target node)
+1. Wake after each commit and every 2 seconds.
+2. Read the PENDING rows for this target in log_id order.
+3. Send each row to /internal/replicate on the target, with a timeout.
+4. On a 200 answer, mark the row SENT and send the next row.
+5. On a timeout or an error, add 1 to attempts and keep the row PENDING.
+   Stop for this target. Retry after a delay that grows up to 10 seconds.
+6. A row never becomes FAILED. It stays PENDING until the target applies it.
+7. Two changes to the same row go out in commit order, because the second
+   writer waited for the row lock.
+
+### A.5 Receiver and conflict rule
+1. Begin a transaction at Read Committed.
+2. Lock the local row with the same trip ID. If the row is missing, insert
+   the incoming row and go to step 6.
+3. If the incoming version is higher than the local version, apply the
+   incoming row.
+4. If the incoming version is lower, skip it.
+5. If the versions are equal and the content is identical, skip it. If the content differs, the 
+    Central version wins. Central skips the incoming row. An owner node applies the incoming row.
+6. Commit and answer 200. Also answer 200 for a skip, so the sender marks the
+   row SENT.
+7. If the transaction fails, roll back and answer 500. The sender retries.
+8. The receiver never writes outbox rows. This prevents loops.
+
+### A.6 Convergence and example
+1. Each side sends its own change to the other side.
+2. After both outboxes are empty, both copies hold the same row: the higher
+   version wins, and a tie goes to Central.
+3. After each test, wait for the outboxes to empty. Then compare row counts,
+   versions and values.
+
+Example:
+1. Trip 5 is in March. Node 2 and Central both hold it at version 1, fare 10.
+2. A user at Node 2 sets the fare to 20. Node 2 commits version 2 and queues a
+   change for Central.
+3. At the same time, a user at Central sets the fare to 30. Central commits
+   version 2 and queues a change for Node 2.
+4. Central receives version 2 with fare 20. The versions tie and the content
+   differs, so Central wins. It skips the change and answers 200.
+5. Node 2 receives version 2 with fare 30. The versions tie and the content
+   differs, so Central wins. Node 2 applies the change.
+6. Both nodes hold version 2 with fare 30. The fare 20 is overwritten.
+
+### A.7 Reads and transparency
+1. A node answers a read locally if it holds the row. Otherwise, it asks
+   Central. If Central is down, it answers 503.
+2. The user never chooses a node by month (location transparency).
+3. The user sees one table, not three (fragmentation transparency).
+4. The user does not see the copies (replication transparency).
+5. A local read can be old until the outbox is empty. The system is
+   eventually consistent.
+
+### A.8 Failures (details in section B)
+1. If a target is down or a write fails, the rows stay PENDING (cases 1, 3).
+2. When the target returns, the senders retry in order (cases 2, 4).
+3. If Central is down, a node still reads and writes the rows it holds. It
+   rejects writes on rows it does not hold.
+
+### A.9 Limitations
+1. A higher version wins even if it is not the later write. The node with more writes wins.
+2. Copies can differ for a short time.
+3. A write on a row the node does not hold fails while Central is down.
+4. The pickup month cannot be edited.
 
 ## B. Recovery algorithm
 **Status: not written.**

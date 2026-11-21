@@ -1,52 +1,105 @@
-###### Setup as of 10-19-26
+###### Setup as of 11-21-26
 
 ---
 
 # Design decisions
 
-Each section has a **Status** line. Everything marked OPEN must be settled before implementing.
+Each section has a **Status** line. Everything marked OPEN must be settled
+before the report is written.
 
 ## 1. Fragmentation criterion
-- **Status: OPEN (default chosen in code, confirm with team).**
-- Default: `pickup_month` 1-6 -> Node 2 (`frag2`), 7-12 -> Node 3 (`frag3`). Implemented only in `internal/fragment.Owner`.
-- Questions: is a half-year split balanced enough for our sample? Alternative: `pu_location_id` ranges.
-- Justification to write: non-overlapping, complete (union = Node 1), derived from a column that never changes on update.
+- **Status: DECIDED (confirm Exercise 5 wording with Sir Lief).**
+- `pickup_month` 1-6 -> Node 2 (`frag2`), 7-12 -> Node 3 (`frag3`).
+  Implemented only in `internal/fragment.Owner`.
+- Balance: the 300,000-row sample splits 151,234 / 148,766.
+- Justification: non-overlapping, complete (union = Central), derived from a
+  column that never changes after the trip is created.
+- Rule: the pickup month of a trip is never edited (ALGORITHMS.md A.1).
 
-## 2. Update strategy (master-slave vs multi-master)
-- **Status: OPEN.**
-- Options: (a) central is master, fragments are replicas; writes on a fragment are forwarded to central first. (b) multi-master: write locally, replicate to the other side; needs conflict resolution (version / updated_at).
-- Schema already carries `version` and `updated_at` for either option.
-- To decide: who orders concurrent writes, what a fragment write does when central is down (failure cases 1 and 3).
+## 2. Update strategy
+- **Status: DECIDED.**
+- Multi-master (lazy, update anywhere) with row ownership.
+- Central holds every row. Node 2 holds months 1 to 6. Node 3 holds months 7
+  to 12. Every row has two copies: Central and its owner.
+- A node writes the rows it holds and forwards other writes to Central. If
+  Central is down, it forwards to the owner of the row.
+- Changes replicate through the outbox in both directions after the local
+  commit.
+- Conflict rule: the higher `version` wins. On a tie with different content,
+  Central wins. Each tie is written to the conflict log.
+- Why multi-master: the spec asks for replication from Node 2 or 3 to Central
+  and from Central to Node 2 or 3. Recovery cases 2 and 4 need both sides to
+  accept writes while the other side is down. A single writer would leave
+  case 2 with nothing to recover and would stop all writes when Central is
+  down.
+- Cost: a conflict rule and a conflict log to test (concurrency case 3).
+- Details: ALGORITHMS.md section A.
 
 ## 3. Isolation level choice
-- **Status: OPEN.**
-- All four levels are tested. Decide the default level for normal operation and justify it from the test results (anomalies seen per level).
+- **Status: OPEN (decide from the test results).**
+- Test grid: RC and RR, each with and without an explicit row lock
+  (`FOR UPDATE`). RU and SER are run with the same locking method as RC to
+  document what they allow.
+- Compare levels with the lock fixed. Compare locking with the level fixed.
+- Choose the default level from anomalies seen, deadlocks, lock timeouts and
+  waiting per case. Justify it in the report.
+- Details: ALGORITHMS.md section C.
 
 ## 4. Data transparency
-- **Status: OPEN.**
-- Location transparency: can a client ask any node for any trip? Fragment nodes may forward reads for rows they do not own.
-- Fragmentation transparency: the client never specifies the fragment. Replication transparency: one write call updates all copies.
+- **Status: DECIDED.**
+- Location transparency: a client can ask any node for any trip. A node that
+  does not hold the row forwards the request to Central, then to the owner.
+- Fragmentation transparency: the client never names a fragment.
+- Replication transparency: one write call updates both copies, and the client
+  never sees the copies.
+- Reads can be old until the outbox is empty (eventual consistency).
 
 ## 5. Outbox / delivery semantics
-- **Status: OPEN.** Proposed: transactional outbox (`replication_log`), at-least-once delivery, idempotent apply using `version`, per-target ordering by `log_id`.
+- **Status: DECIDED.**
+- Transactional outbox (`replication_log`): the outbox row is written in the
+  same transaction as the data change.
+- At-least-once delivery. Idempotent apply using `version`.
+- One status per row and target: `PENDING` or `SENT`. A row never becomes
+  `FAILED`. It stays `PENDING` until the target applies it.
+- Per-target ordering by `log_id`. The sender stops at the first failure for a
+  target and retries with a delay that grows up to 10 seconds.
+- The receiver never writes outbox rows.
+- Schema additions needed: a `deleted` column on `trips`, and a
+  `conflict_log` table with a unique key on trip ID, version and source node.
 
 ## 6. Limitations (required in the report)
 - **Status: fill in at the end.** Candidates so far:
-  - "Node down" is simulated by a flag in the app; MySQL itself keeps running.
-  - Fragmentation key is fixed; changing a row's `pickup_month` would move it between fragments (not supported).
-  - Only one table; no cross-table transactions.
-  - Not a consensus system: no automatic leader election, no partition tolerance guarantees.
-  - Results come from a sample (a few hundred thousand rows) on a local setup, not from three physical machines unless noted.
-  - `docker-compose.yml` uses dev passwords and no TLS/auth.
-  - `CLUSTER_SECRET` is basic protection only: it is shown in the node's web page (for the htmx buttons) and sent over plain HTTP.
-  - Crash testing: the Crash and Recover buttons only set a flag in the application. The process and MySQL keep running, so a real crash (kill -9 in the middle of a transaction, a stopped container, a power loss) is not what we test. A real stop with `CRASH_MODE=docker` is closer but only works for containers on the machine that runs the testrunner.
-  - Single machine Docker: the local setup runs all three nodes on one computer and one Docker engine. They share the CPU, disk and clock, and the network between them never fails or slows down, so timings and lock-wait results are not representative of three separate machines.
-  - Basic cluster secret: one shared `CLUSTER_SECRET`, sent over plain HTTP and shown in the node's web page. It keeps casual calls out of `/admin` and `/internal`, but it is not authentication. There is no TLS, no per-node identity and no rate limit.
+  - Fragmentation is by pickup month only. A skewed dataset would split
+    unevenly. The pickup month cannot be edited.
+  - Central holds a full copy and is the first fallback for every node.
+  - The schema is homogeneous. Mixed software is not tested.
+  - A higher version wins even if it is not the later write. The node with
+    more writes wins. The conflict log records each case.
+  - Copies can differ for a short time, until the outbox is empty.
+  - The sender stops at the first failed row for a target, so one stuck row
+    delays the rest.
+  - Locks protect one row at a time. There is no transaction across rows or
+    nodes. Only one table is used.
+  - If Central times out after receiving a forwarded write, the user must check
+    the result before retrying.
+  - The outbox grows while a node is down. There is no log truncation and no
+    snapshot rebuild.
+  - Only single-node failures are tested.
+  - Not a consensus system: no automatic leader election and no partition
+    tolerance guarantees.
+  - "Node down" is simulated by a flag in the app, while MySQL keeps running.
+    A real stop with `CRASH_MODE=docker` is closer but only works for
+    containers on the machine that runs the testrunner.
+  - Docker on one machine: all three nodes share the CPU, disk and clock, and
+    the network between them never fails or slows down. Timings and lock-wait
+    results are not representative of three separate machines. This changes if
+    the CCS Cloud deployment is completed.
+  - `docker-compose.yml` uses dev passwords and no TLS. `CLUSTER_SECRET` is
+    one shared secret, sent over plain HTTP and shown in the node's web page.
+    It keeps casual calls out of `/admin` and `/internal`, but it is not
+    authentication. There is no TLS, no per-node identity and no rate limit.
 
 ## Open decisions summary
-1. Fragmentation criterion
-2. Update strategy (master-slave vs multi-master) and conflict handling
-3. Default isolation level
-4. Data transparency scope (forwarding of reads/writes)
-5. Outbox delivery semantics and retry/FAILED policy
-6. Limitations text
+1. Default isolation level (from the test grid)
+2. Limitations text (finalize at the end)
+3. Fragmentation wording to confirm with sir lief

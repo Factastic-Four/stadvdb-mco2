@@ -15,6 +15,7 @@ type Options struct {
 	Hold     time.Duration
 	Lock     bool
 	LockWait time.Duration
+	Role     string
 }
 
 type Trip struct {

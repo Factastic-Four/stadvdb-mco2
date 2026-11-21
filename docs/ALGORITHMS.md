@@ -1,37 +1,42 @@
-###### Setup as of 10-19-26
+###### Setup as of 11-21-26
 
 ---
-
-# Algorithms (stubs)
-
-Write these as numbered steps for the report. No source code.
-
 ## A. Update and replication algorithm
-**Status: qa-pending** 
+**Status: qa-pending**
 
-Multi-master with row ownership. Central holds every row. Node 2 holds months 1 to 6. Node 3 holds 
-months 7 to 12. Replication is lazy: a node commits first, then sends the change to the other side.
+Multi-master with row ownership. Central holds every row. Node 2 holds months
+1 to 6. Node 3 holds months 7 to 12. Replication is lazy: a node commits
+first, then sends the change to the other side.
 
 ### A.1 Rules
 1. The owner of a row is Node 2 or Node 3, chosen by the pickup month.
 2. Every row has two copies: one on Central and one on its owner.
 3. The pickup month of a trip never changes after the trip is created.
-4. Each node creates new trip IDs from its own range, so two nodes never create the same ID.
+4. Each node creates new trip IDs from its own range, so two nodes never
+   create the same ID.
 5. A delete sets the deleted flag and adds 1 to version. No row is removed.
 6. The version starts at 1 and goes up by 1 on every change.
+7. The conflict log records every case where two changes have equal versions
+   and different content.
 
 ### A.2 Where a write runs
 1. The user sends a write for trip T to node N.
-2. If N holds T, N runs the write locally (A.3). An insert runs on the owner of its month, or on 
-    Central.
+2. If N holds T, N runs the write locally (A.3). An insert runs on the owner
+   of its month, or on Central. For an insert, N holds T if the pickup month
+   is in the range of N. Central holds every month.
 3. If N does not hold T, N forwards the write to Central with a timeout.
-4. If Central does not answer, N rejects the write with 503. N does not retry.
-5. Central runs the write locally (A.3) and answers N. N answers the user.
+4. If Central is down (the connection fails before the write is sent), N
+   forwards the write to the owner of T. If the owner is also down, N rejects
+   the write with 503. If Central times out after receiving the write, N
+   answers 504 and does not try the owner, because the write may already be
+   committed. N does not retry.
+5. The node that receives the forwarded write runs it locally (A.3) and
+   answers N. N answers the user.
 
 ### A.3 Local write transaction
 1. Begin a transaction at the chosen isolation level (C.2).
-2. Lock T, apply the change and add 1 to version (C.5 or C.6). An insert creates the row with 
-    version 1.
+2. Lock T, apply the change and add 1 to version (C.5 or C.6). An insert
+   creates the row with version 1.
 3. Choose the target. If the node is Central, the target is the owner of T.
    Otherwise, the target is Central.
 4. Insert one outbox row with status PENDING. It holds the target, the
@@ -56,8 +61,12 @@ months 7 to 12. Replication is lazy: a node commits first, then sends the change
 3. If the incoming version is higher than the local version, apply the
    incoming row.
 4. If the incoming version is lower, skip it.
-5. If the versions are equal and the content is identical, skip it. If the content differs, the 
-    Central version wins. Central skips the incoming row. An owner node applies the incoming row.
+5. If the versions are equal and the content is identical, skip it. If the
+   content differs, write one row to the conflict log: trip ID, both values,
+   both nodes and the winner. The Central version wins. Central skips the
+   incoming row. An owner node applies the incoming row. The conflict log has
+   a unique key on trip ID, version and source node, so a resent change does
+   not add a second row.
 6. Commit and answer 200. Also answer 200 for a skip, so the sender marks the
    row SENT.
 7. If the transaction fails, roll back and answer 500. The sender retries.
@@ -77,14 +86,17 @@ Example:
 3. At the same time, a user at Central sets the fare to 30. Central commits
    version 2 and queues a change for Node 2.
 4. Central receives version 2 with fare 20. The versions tie and the content
-   differs, so Central wins. It skips the change and answers 200.
+   differs, so Central wins. It logs the conflict, skips the change and
+   answers 200.
 5. Node 2 receives version 2 with fare 30. The versions tie and the content
    differs, so Central wins. Node 2 applies the change.
-6. Both nodes hold version 2 with fare 30. The fare 20 is overwritten.
+6. Both nodes hold version 2 with fare 30. The fare 20 is overwritten, and the
+   conflict log shows it.
 
 ### A.7 Reads and transparency
 1. A node answers a read locally if it holds the row. Otherwise, it asks
-   Central. If Central is down, it answers 503.
+   Central. If Central does not answer, it asks the owner of the row. If the
+   owner does not answer either, it answers 503.
 2. The user never chooses a node by month (location transparency).
 3. The user sees one table, not three (fragmentation transparency).
 4. The user does not see the copies (replication transparency).
@@ -94,14 +106,36 @@ Example:
 ### A.8 Failures (details in section B)
 1. If a target is down or a write fails, the rows stay PENDING (cases 1, 3).
 2. When the target returns, the senders retry in order (cases 2, 4).
-3. If Central is down, a node still reads and writes the rows it holds. It
-   rejects writes on rows it does not hold.
+3. If Central is down, a node still reads and writes the rows it holds. For
+   other rows, it uses the owner of the row (A.2 step 4).
 
 ### A.9 Limitations
-1. A higher version wins even if it is not the later write. The node with more writes wins.
-2. Copies can differ for a short time.
-3. A write on a row the node does not hold fails while Central is down.
-4. The pickup month cannot be edited.
+
+**DDB design**
+
+1. Fragmentation is by pickup month only. A skewed dataset would split
+   unevenly.
+2. Central holds a full copy and is the first fallback for every node.
+3. The schema is homogeneous. We did not test mixed software.
+
+**Replication, locks and logs**
+
+4. A higher version wins even if it is not the later write. The node with
+   more writes wins. The conflict log records each case.
+5. Copies can differ for a short time, until the outbox is empty.
+6. The sender stops at the first failed row for a target, so one stuck row
+   delays the rest.
+7. Locks protect one row at a time. There is no transaction across rows or
+   nodes.
+8. The pickup month cannot be edited.
+9. If Central times out after receiving a forwarded write, the user must check
+   the result before retrying.
+
+**Recovery**
+
+10. The outbox grows while a node is down. We do not truncate it.
+11. We do not rebuild a node from a snapshot. Recovery replays the outbox.
+12. We tested single-node failures. Two nodes failing at once is not covered.
 
 ## B. Recovery algorithm
 **Status: not written.**

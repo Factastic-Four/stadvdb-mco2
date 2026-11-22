@@ -135,7 +135,8 @@ Example:
 
 10. The outbox grows while a node is down. We do not truncate it.
 11. We do not rebuild a node from a snapshot. Recovery replays the outbox.
-12. We tested single-node failures. Two nodes failing at once is not covered.
+12. We tested single-node failures and a restart of all nodes. Network partitions are not covered.
+13. A node accepts writes before it catches up after a restart. Such a write can lose to a newer change from Central. The conflict log records it only when the versions tie. If Central's version is higher, the node's write is skipped without a log entry (A.5 step 4).
 
 ## B. Recovery algorithm
 **Status: draft, needs team review.**
@@ -149,7 +150,7 @@ A node that comes back does not ask for a copy of the data. Its peers still hold
 4. Case 4, Node 2 or 3 returns after missed writes: the node runs B.2. Central's sender delivers the PENDING rows held for the node, and the node's own sender flushes its PENDING rows for Central.
 
 ### B.2 Steps when a node comes back
-1. The node starts (`POST /admin/up` or process start). After a simulated crash it clears the down flag. After a real stop, MySQL first finishes its own crash recovery, which restores every committed row and the outbox rows committed with them (A.3 step 5). From this point the node answers reads and writes again. A read can be old until step 4 is done (A.7 step 5).
+1. The node starts (`POST /admin/up` or process start). After a simulated crash it clears the down flag. After a real stop, MySQL first finishes its own crash recovery, which restores every committed row and the outbox rows committed with them (A.3 step 5). From this point the node answers reads and writes again. A read can be old until step 3 is done (A.7 step 5).
 2. Find what was missed: the peers hold PENDING rows whose target is this node. While the node was down, it answered 503 to `/internal/replicate`, so those rows stayed PENDING. Each peer's sender retries after at most 10 seconds (A.4 step 5) and now succeeds.
 3. Receive and apply: each peer delivers its rows in log_id order. The node applies each row with the receiver rule (A.5). A higher version applies, and a lower or identical version is skipped. An equal version with different content goes to the conflict log, and Central wins. The node answers 200 for a skip too, so the sender marks the row SENT.
 4. Flush its own outbox: the node's sender delivers its PENDING rows to each target in log_id order, including rows committed before the crash. Rows for a target that is still down stay PENDING.
@@ -164,13 +165,35 @@ A node that comes back does not ask for a copy of the data. Its peers still hold
 5. If Central does not answer, a node does not wait for it (A.8 step 3). Its PENDING rows for Central stay PENDING until Central returns. Node 2 and Node 3 never exchange rows, so there is nothing else to wait for.
 
 ### B.4 Tests
-1. Stop Central. Write on Node 2 and Node 3. Restart Central. All writes must reach Central (cases 1 and 2).
-2. Stop Node 2. Write rows of months 1 to 6 on Central. Restart Node 2. It must receive them (cases 3 and 4).
+Run each test 3 times. Log for each run the rows written during the outage, the rows delivered, the time until the outboxes were empty, the conflict count and pass or fail.
+
+1. Stop Central. Write on Node 2 and Node 3. The writes include at least one insert and one update. Restart Central. All writes must reach Central (cases 1 and 2).
+2. Stop Node 2. Write rows of months 1 to 6 on Central. The writes include at least one insert and one update. Restart Node 2. It must receive them (cases 3 and 4).
 3. Stop a node right after a write commits. After restart, the row and its outbox row must both exist, and the change must be delivered (A.3). A real stop (`CRASH_MODE=docker`) also tests MySQL's own recovery.
 4. Send the same change twice. The second copy must be skipped and answered 200, with no second conflict log row (A.5).
 5. Update the same trip on Central and on its owner at the same moment (A.6 example). Both must end with Central's value, with one conflict log row.
 6. Stop the target during delivery and restart it. Delivery must continue with no gaps and no duplicates.
-7. After every test, wait for the outboxes to empty. Then check that Central's row count equals the sum of Node 2 and Node 3, and that versions and values match (B.3).
+7. Make the receiver's transaction fail while it applies a change, for example by holding a lock on the row (C.2 step 3). The receiver must roll back and answer 500, or the sender's timeout must expire first. In both cases the row stays PENDING and the sender retries. Run it once with Central as the receiver (case 1) and once with a node as the receiver (case 3). After the lock is released, the change must apply once, with no duplicate and no second conflict log row.
+8. Create PENDING rows in the outboxes, for example by writing while one node is stopped. Then stop all three nodes. Restart them in a different order in each run (for example Central first, then Central last). All outboxes must empty and all copies must match.
+9. Send a steady stream of inserts and updates to all three nodes while one node is stopped and restarted. Writes to the running nodes must succeed. After the restart, the outboxes must empty and B.3 must pass.
+10. Stop Central. Write on Node 2 a trip owned by Node 3 (A.2 step 4). The change must commit on Node 3, and its outbox row for Central must stay PENDING. After Central restarts, the change must arrive with the same version and values.
+
+After every test, wait for the outboxes to empty. Then check that Central's row count equals the sum of Node 2 and Node 3, and that versions and values match (B.3).
+
+### B.5 Availability and facilities
+
+Availability during a failure
+1. If Central is down, Node 2 and Node 3 still read and write the rows they hold. They send other requests to the owner (A.2 step 4, A.7 step 1).
+2. If Node 2 or Node 3 is down, Central still holds every row. Users open another node's web app, and requests for the failed node's rows go to Central (A.2 step 3, A.7 step 1).
+3. Writes made during an outage stay in the outbox and reach the other side later.
+
+Facilities for recovery
+1. The outbox table keeps every committed change until the target confirms it.
+2. The sender retries with a growing delay, up to 10 seconds (A.4 step 5).
+3. The receiver applies a change only if it is newer, so a resend is safe (A.5).
+4. The conflict log records changes that tie.
+5. Each node's status page shows its pending outbox count, and the Cluster page shows it for all three nodes.
+6. The convergence check compares row counts, versions and values (B.3).
 
 ## C. Locking, isolation and deadlock handling
 **Status: draft, needs team review.** Based on the H03 isolation experiments (cases named in brackets). Steps marked TBD depend on the update strategy in `DESIGN.md` section 2.

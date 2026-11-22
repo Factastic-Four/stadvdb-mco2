@@ -1,8 +1,8 @@
-###### Setup as of 11-21-26
+###### Setup as of 11-22-26
 
 ---
 ## A. Update and replication algorithm
-**Status: qa-pending**
+**Status: Complete**
 
 Multi-master with row ownership. Central holds every row. Node 2 holds months
 1 to 6. Node 3 holds months 7 to 12. Replication is lazy: a node commits

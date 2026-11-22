@@ -84,7 +84,12 @@ before the report is written.
     the result before retrying.
   - The outbox grows while a node is down. There is no log truncation and no
     snapshot rebuild.
-  - Only single-node failures are tested.
+  - We tested single-node failures and a restart of all nodes. Network
+    partitions are not covered.
+  - A node accepts writes before it catches up after a restart. Such a write
+    can lose to a newer change from Central. The conflict log records it only
+    when the versions tie. If Central's version is higher, the node's write is
+    skipped without a log entry (A.5 step 4).
   - Not a consensus system: no automatic leader election and no partition
     tolerance guarantees.
   - "Node down" is simulated by a flag in the app, while MySQL keeps running.

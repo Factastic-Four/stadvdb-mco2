@@ -5,6 +5,8 @@ package replication
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"log"
 	"net/http"
 
@@ -21,6 +23,7 @@ type Entry struct {
 }
 
 const pendingCountQuery = `SELECT COUNT(*) FROM replication_log WHERE status = 'PENDING'`
+const enqueueQuery = `INSERT INTO replication_log (trip_id, op, payload, target_node, status) VALUES (?, ?, ?, ?, 'PENDING')`
 
 // PendingCount returns how many outbox entries are still PENDING.
 func PendingCount(ctx context.Context, d *sql.DB) (int64, error) {
@@ -36,7 +39,28 @@ func PendingCount(ctx context.Context, d *sql.DB) (int64, error) {
 // Called by the update/delete scenarios in internal/txn, once per target node
 // (see docs/ALGORITHMS.md).
 func Enqueue(ctx context.Context, tx *sql.Tx, e Entry) error {
-	return db.ErrNotImplemented
+	if tx == nil {
+		return errors.New("replication enqueue: nil transaction")
+	}
+	if e.TripID <= 0 {
+		return fmt.Errorf("replication enqueue: invalid trip_id %d", e.TripID)
+	}
+	switch e.Op {
+	case "INSERT", "UPDATE", "DELETE":
+	default:
+		return fmt.Errorf("replication enqueue: invalid op %q", e.Op)
+	}
+	if e.TargetNode == "" {
+		return errors.New("replication enqueue: empty target_node")
+	}
+
+	var payload any
+	if len(e.Payload) > 0 {
+		payload = string(e.Payload)
+	}
+
+	_, err := tx.ExecContext(ctx, enqueueQuery, e.TripID, e.Op, payload, e.TargetNode)
+	return err
 }
 
 // RunSender is the background goroutine that delivers PENDING entries.

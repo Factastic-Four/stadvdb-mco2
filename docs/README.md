@@ -56,7 +56,7 @@ A course project for STADVDB. The goal:
 | `cmd/loadsample/`   | One-time bootstrap: loads the CSV into central and the fragments  |
 | `cmd/dev/`          | `setup`, `nuke`, `stats` and `demo` helper commands (same on every OS) |
 | `scripts/`          | `etl/build_clean.py` (download and clean TLC data), `build_sample.py` |
-| `internal/`         | `config`, `db`, `fragment`, `sample` (CSV format), `harness` (test helpers), `replication`, `recovery`, `txn`, `api`, `web` |
+| `internal/`         | `config`, `db`, `fragment`, `sample` (CSV format), `harness` (test helpers), `testdb` (private test schema on the dev MySQL), `replication`, `recovery`, `txn`, `api`, `web` |
 | `migrations/`       | SQL applied automatically when a node starts                      |
 | `deploy/`           | Local and one-node Compose files, Dockerfile, env examples, `bare/` (no Docker) |
 | `data/`             | Raw, cleaned and sample data. Contents are gitignored             |

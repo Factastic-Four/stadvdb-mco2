@@ -5,9 +5,16 @@ import (
 	"time"
 )
 
+const (
+	MaxHold         = 10 * time.Second
+	DefaultLockWait = 5 * time.Second
+)
+
 type Options struct {
-	Level sql.IsolationLevel
-	Hold  time.Duration
+	Level    sql.IsolationLevel
+	Hold     time.Duration
+	Lock     bool
+	LockWait time.Duration
 }
 
 type Trip struct {

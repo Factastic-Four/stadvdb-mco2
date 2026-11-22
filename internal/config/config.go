@@ -15,6 +15,11 @@ const (
 	DefaultPeerTimeoutMS = 2000
 	MinPeerTimeoutMS     = 100
 	MaxPeerTimeoutMS     = 30000
+
+	DefaultIsolationName      = "READ COMMITTED"
+	DefaultLockWaitSeconds    = 5
+	DefaultRequestTimeoutSecs = 30
+	maxSecondsSetting         = 3600
 )
 
 const (
@@ -34,6 +39,8 @@ type Config struct {
 	DefaultIsolation string
 	ClusterSecret    string
 	PeerTimeout      time.Duration
+	LockWait         time.Duration
+	RequestTimeout   time.Duration
 }
 
 func (c Config) String() string {
@@ -50,6 +57,22 @@ func ParsePeerTimeout(text string) (time.Duration, error) {
 			MinPeerTimeoutMS, MaxPeerTimeoutMS, text)
 	}
 	return time.Duration(millis) * time.Millisecond, nil
+}
+
+func secondsFromEnv(name string, fallback int) (time.Duration, error) {
+	return ParseSeconds(name, os.Getenv(name), fallback)
+}
+
+func ParseSeconds(name, text string, fallback int) (time.Duration, error) {
+	if text == "" {
+		return time.Duration(fallback) * time.Second, nil
+	}
+	seconds, err := strconv.Atoi(text)
+	if err != nil || seconds < 1 || seconds > maxSecondsSetting {
+		return 0, fmt.Errorf("%s must be an integer from 1 to %d, got %q",
+			name, maxSecondsSetting, text)
+	}
+	return time.Duration(seconds) * time.Second, nil
 }
 
 func FromEnv() (Config, error) {
@@ -69,19 +92,31 @@ func FromEnv() (Config, error) {
 	if err != nil {
 		return c, err
 	}
+
 	c.PeerTimeout = timeout
+	if c.LockWait, err = secondsFromEnv("LOCK_WAIT_SECONDS", DefaultLockWaitSeconds); err != nil {
+		return c, err
+	}
+
+	c.RequestTimeout, err = secondsFromEnv("REQUEST_TIMEOUT_SECONDS", DefaultRequestTimeoutSecs)
+	if err != nil {
+		return c, err
+	}
+
 	switch c.Role {
 	case RoleCentral, RoleFrag2, RoleFrag3:
 	default:
 		return c, fmt.Errorf("NODE_ROLE must be central, frag2 or frag3 (got %q)", c.Role)
 	}
+
 	if c.DatabaseDSN == "" {
 		return c, fmt.Errorf("DATABASE_DSN is required")
 	}
-	if c.DefaultIsolation != "" {
-		if _, err := db.ParseIsolation(c.DefaultIsolation); err != nil {
-			return c, fmt.Errorf("DEFAULT_ISOLATION: %w", err)
-		}
+	if c.DefaultIsolation == "" {
+		c.DefaultIsolation = DefaultIsolationName
+	}
+	if _, err := db.ParseIsolation(c.DefaultIsolation); err != nil {
+		return c, fmt.Errorf("DEFAULT_ISOLATION: %w", err)
 	}
 	if c.NodeID == "" {
 		c.NodeID = c.Role
@@ -89,5 +124,6 @@ func FromEnv() (Config, error) {
 	if c.ListenAddr == "" {
 		return c, fmt.Errorf("LISTEN_ADDR is required: set it in the node's env file")
 	}
+
 	return c, nil
 }

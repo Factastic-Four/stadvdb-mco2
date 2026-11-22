@@ -111,6 +111,9 @@ func TestMapError(t *testing.T) {
 		{"not found", db.ErrNotFound, http.StatusNotFound},
 		{"wrapped not found", fmt.Errorf("trip 4: %w", db.ErrNotFound), http.StatusNotFound},
 		{"deadlock", deadlock, http.StatusConflict},
+		{"txn deadlock", fmt.Errorf("%w: %w", txn.ErrDeadlock, deadlock), http.StatusConflict},
+		{"txn timeout", fmt.Errorf("%w: %w", txn.ErrLockTimeout, timeout), http.StatusConflict},
+		{"txn invalid", fmt.Errorf("%w: hold", txn.ErrInvalid), http.StatusBadRequest},
 		{"lock timeout", fmt.Errorf("update: %w", timeout), http.StatusConflict},
 		{"node down", db.ErrNodeDown, http.StatusServiceUnavailable},
 		{"not implemented", db.ErrNotImplemented, http.StatusNotImplemented},
@@ -152,6 +155,17 @@ func TestParseOptions(t *testing.T) {
 	opts, err = parseOptions(url.Values{"isolation": {"RU"}}, "SER")
 	if err != nil || opts.Level != sql.LevelReadUncommitted {
 		t.Errorf("query should beat the env default: %+v, %v", opts, err)
+	}
+	opts, err = parseOptions(url.Values{"lock": {"true"}}, "RC")
+	if err != nil || !opts.Lock {
+		t.Errorf("lock=true not read: %+v, %v", opts, err)
+	}
+	opts, err = parseOptions(url.Values{}, "RC")
+	if err != nil || opts.Lock {
+		t.Errorf("lock should default to false: %+v, %v", opts, err)
+	}
+	if _, err = parseOptions(url.Values{"lock": {"maybe"}}, "RC"); err == nil {
+		t.Error("a bad lock value should fail")
 	}
 	if _, err = parseOptions(url.Values{}, ""); err == nil {
 		t.Error("no isolation and no default should fail")
@@ -360,6 +374,7 @@ func TestStoreErrorsMapToStatusCodesOnEveryRoute(t *testing.T) {
 	cases := map[int]error{
 		http.StatusNotFound:            db.ErrNotFound,
 		http.StatusConflict:            &mysql.MySQLError{Number: 1213},
+		http.StatusBadRequest:          txn.ErrInvalid,
 		http.StatusServiceUnavailable:  db.ErrNodeDown,
 		http.StatusNotImplemented:      db.ErrNotImplemented,
 		http.StatusInternalServerError: errors.New("boom"),
@@ -429,5 +444,28 @@ func TestSimulatedCrashStillAnswers503OnTripRoutes(t *testing.T) {
 	}
 	if store.calls != 0 {
 		t.Error("the store must not be reached while the node is down")
+	}
+}
+
+func TestLockAndLockWaitReachTheStore(t *testing.T) {
+	store := &fakeStore{trip: sampleTrip()}
+	tmpl, err := web.Templates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Config{DefaultIsolation: "RC", LockWait: 2 * time.Second}
+	h := New(cfg, nil, tmpl, nil).WithStore(store).Handler()
+	rec := send(h, "POST", "/api/trips/42/update?lock=true", `{"fare_amount":1}`)
+	if rec.Code != http.StatusOK || !store.gotOpts.Lock || store.gotOpts.LockWait != 2*time.Second {
+		t.Errorf("got %d, options %+v", rec.Code, store.gotOpts)
+	}
+}
+
+func TestBadLockGives400(t *testing.T) {
+	h := newTripAPI(t, &fakeStore{}, "RC")
+	for _, path := range []string{"/api/trips/1/read?lock=maybe", "/api/trips/1/update?lock=2"} {
+		if rec := send(h, "POST", path, `{"fare_amount":1}`); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: got %d, want 400", path, rec.Code)
+		}
 	}
 }

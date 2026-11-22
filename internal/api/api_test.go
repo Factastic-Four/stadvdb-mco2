@@ -22,8 +22,10 @@ func TestSimulatedCrash(t *testing.T) {
 	do := func(method, path string) int {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+
 		return rec.Code
 	}
+
 	if code := do("POST", "/admin/down"); code != http.StatusOK {
 		t.Fatalf("admin/down: %d", code)
 	}
@@ -40,8 +42,8 @@ func TestSimulatedCrash(t *testing.T) {
 		t.Errorf("index while down: %d, want 200", code)
 	}
 	do("POST", "/admin/up")
-	if code := do("POST", "/api/trips/1/read?isolation=RC"); code != http.StatusNotImplemented {
-		t.Errorf("read while up: %d, want 501", code)
+	if code := do("POST", "/api/trips/1/delete?isolation=RC"); code != http.StatusNotImplemented {
+		t.Errorf("delete while up: %d, want 501", code)
 	}
 }
 
@@ -66,9 +68,11 @@ func TestLogFragmentShowsEventsNewestFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	events.Add(eventlog.KindTxn, "first <b>event</b>")
 	events.Add(eventlog.KindError, "second event")
 	body := getBody(newTestHandler(t, events), "GET", "/fragments/log")
+
 	if strings.Index(body, "second event") > strings.Index(body, "first") {
 		t.Error("newest event should come first")
 	}
@@ -85,6 +89,7 @@ func TestLogFragmentWithNoEventsOrNoLog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	for _, events := range []*eventlog.Log{empty, nil} {
 		body := getBody(newTestHandler(t, events), "GET", "/fragments/log")
 		if !strings.Contains(body, "no events yet") {
@@ -102,7 +107,8 @@ func TestAdminDownAndUpAreLogged(t *testing.T) {
 	getBody(h, "POST", "/admin/down")
 	getBody(h, "POST", "/admin/up")
 	recent := events.Recent(10)
-	if len(recent) != 2 || recent[0].Kind != eventlog.KindNode || recent[1].Kind != eventlog.KindNode {
+	if len(recent) != 2 || recent[0].Kind != eventlog.KindNode ||
+		recent[1].Kind != eventlog.KindNode {
 		t.Fatalf("expected two NODE events, got %+v", recent)
 	}
 	if !strings.Contains(recent[1].Message, "DOWN") || !strings.Contains(recent[0].Message, "UP") {
@@ -123,6 +129,7 @@ func TestStylesheetIsServed(t *testing.T) {
 	if !strings.Contains(body, "--accent") {
 		t.Error("style.css was not served")
 	}
+
 	page := getBody(h, "GET", "/")
 	if !strings.Contains(page, `href="/static/style.css"`) || strings.Contains(page, "<style>") {
 		t.Error("the page should link the stylesheet and have no inline style block")

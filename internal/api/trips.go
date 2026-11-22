@@ -8,12 +8,11 @@ import (
 	"strconv"
 	"time"
 
+	"stadvdb-mco2/internal/config"
 	"stadvdb-mco2/internal/db"
 	"stadvdb-mco2/internal/eventlog"
 	"stadvdb-mco2/internal/txn"
 )
-
-const requestTimeout = 30 * time.Second
 
 type Store interface {
 	Read(ctx context.Context, opts txn.Options, tripID int64) (txn.Trip, error)
@@ -53,7 +52,9 @@ func mapError(err error) (int, string) {
 	switch {
 	case errors.Is(err, db.ErrNotFound):
 		return http.StatusNotFound, err.Error()
-	case db.IsConflict(err):
+	case errors.Is(err, txn.ErrInvalid):
+		return http.StatusBadRequest, err.Error()
+	case txn.IsConflict(err), db.IsConflict(err):
 		return http.StatusConflict, err.Error()
 	case errors.Is(err, db.ErrNodeDown):
 		return http.StatusServiceUnavailable, err.Error()
@@ -82,6 +83,7 @@ func (s *Server) prepare(w http.ResponseWriter, r *http.Request, name string) (t
 		writeError(w, http.StatusBadRequest, err.Error())
 		return tripCall{}, false
 	}
+	opts.LockWait = s.cfg.LockWait
 	return tripCall{name: name, label: "new", opts: opts}, true
 }
 
@@ -202,7 +204,7 @@ func (s *Server) run(
 	events := eventlog.Default()
 	events.Addf(eventlog.KindTxn, "%s trip %s start isolation=%s hold=%dms",
 		call.name, call.label, level, call.opts.Hold.Milliseconds())
-	ctx, cancel := context.WithTimeout(r.Context(), requestTimeout)
+	ctx, cancel := context.WithTimeout(r.Context(), s.requestTimeout())
 	defer cancel()
 	started := time.Now()
 	result, err := work(ctx)
@@ -218,6 +220,13 @@ func (s *Server) run(
 		return
 	}
 	writeJSON(w, status, s.buildResponse(result, level, elapsed))
+}
+
+func (s *Server) requestTimeout() time.Duration {
+	if s.cfg.RequestTimeout > 0 {
+		return s.cfg.RequestTimeout
+	}
+	return config.DefaultRequestTimeoutSecs * time.Second
 }
 
 func (s *Server) buildResponse(result tripResult, level string, elapsed time.Duration) Response {

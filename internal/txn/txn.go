@@ -5,6 +5,7 @@ package txn
 import (
 	"context"
 	"database/sql"
+	"errors"
 
 	"stadvdb-mco2/internal/db"
 )
@@ -16,7 +17,15 @@ import (
 // return the row plus the version seen. On central read locally; on a fragment
 // node read locally if the row belongs here, else forward to the owner.
 func Read(ctx context.Context, d *sql.DB, opts Options, tripID int64) (Trip, error) {
-	return Trip{}, db.ErrNotImplemented
+	if err := validate(opts, tripID); err != nil {
+		return Trip{}, err
+	}
+	var trip Trip
+	err := run(ctx, d, "read", opts, func(tx *sql.Tx) (err error) {
+		trip, err = selectTrip(ctx, tx, tripID, false)
+		return err
+	})
+	return trip, err
 }
 
 // Update changes fields of one trip and queues its replication.
@@ -28,7 +37,15 @@ func Read(ctx context.Context, d *sql.DB, opts Options, tripID int64) (Trip, err
 func Update(
 	ctx context.Context, d *sql.DB, opts Options, tripID int64, fields UpdateFields,
 ) (Trip, error) {
-	return Trip{}, db.ErrNotImplemented
+	if err := errors.Join(validate(opts, tripID), fields.check()); err != nil {
+		return Trip{}, err
+	}
+	var trip Trip
+	err := run(ctx, d, "update", opts, func(tx *sql.Tx) (err error) {
+		trip, err = updateBody(ctx, tx, opts, tripID, fields)
+		return err
+	})
+	return trip, err
 }
 
 // Delete removes one trip and queues its replication.

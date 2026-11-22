@@ -15,11 +15,37 @@ func setBaseEnv(t *testing.T) {
 	t.Setenv("LISTEN_ADDR", ":9999")
 }
 
-func TestFromEnvDefaultIsolationIsOptional(t *testing.T) {
+func TestFromEnvDefaultsToReadCommittedAndTheTxnLimits(t *testing.T) {
 	setBaseEnv(t)
 	cfg, err := FromEnv()
-	if err != nil || cfg.DefaultIsolation != "" {
-		t.Errorf("got %q, %v; want empty and no error", cfg.DefaultIsolation, err)
+	if err != nil || cfg.DefaultIsolation != "READ COMMITTED" {
+		t.Errorf("got %q, %v; want READ COMMITTED", cfg.DefaultIsolation, err)
+	}
+	if cfg.LockWait != 5*time.Second || cfg.RequestTimeout != 30*time.Second {
+		t.Errorf("got lock wait %v, request timeout %v; want 5s and 30s",
+			cfg.LockWait, cfg.RequestTimeout)
+	}
+}
+
+func TestFromEnvReadsTheTxnLimits(t *testing.T) {
+	setBaseEnv(t)
+	t.Setenv("LOCK_WAIT_SECONDS", "1")
+	t.Setenv("REQUEST_TIMEOUT_SECONDS", "12")
+	cfg, err := FromEnv()
+	if err != nil || cfg.LockWait != time.Second || cfg.RequestTimeout != 12*time.Second {
+		t.Errorf("got %v, %v, %v", cfg.LockWait, cfg.RequestTimeout, err)
+	}
+}
+
+func TestFromEnvRejectsBadTxnLimits(t *testing.T) {
+	for _, name := range []string{"LOCK_WAIT_SECONDS", "REQUEST_TIMEOUT_SECONDS"} {
+		for _, bad := range []string{"0", "-1", "abc", "3601"} {
+			setBaseEnv(t)
+			t.Setenv(name, bad)
+			if _, err := FromEnv(); err == nil {
+				t.Errorf("%s=%q should be rejected", name, bad)
+			}
+		}
 	}
 }
 

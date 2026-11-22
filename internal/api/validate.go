@@ -48,6 +48,17 @@ func parseHold(text string) (time.Duration, error) {
 	return time.Duration(millis) * time.Millisecond, nil
 }
 
+func parseLock(text string) (bool, error) {
+	if text == "" {
+		return false, nil
+	}
+	lock, err := strconv.ParseBool(text)
+	if err != nil {
+		return false, fmt.Errorf("lock must be true or false, got %q", text)
+	}
+	return lock, nil
+}
+
 func parseOptions(query url.Values, defaultIsolation string) (txn.Options, error) {
 	name := query.Get("isolation")
 	if name == "" {
@@ -65,7 +76,11 @@ func parseOptions(query url.Values, defaultIsolation string) (txn.Options, error
 	if err != nil {
 		return txn.Options{}, err
 	}
-	return txn.Options{Level: level, Hold: hold}, nil
+	lock, err := parseLock(query.Get("lock"))
+	if err != nil {
+		return txn.Options{}, err
+	}
+	return txn.Options{Level: level, Hold: hold, Lock: lock}, nil
 }
 
 func readBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {

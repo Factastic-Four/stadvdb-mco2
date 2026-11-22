@@ -61,9 +61,11 @@ Defined in `deploy/docker-compose.yml`. Each MySQL has its own named volume (`my
 | `DATABASE_DSN` | go-sql-driver/mysql DSN of this node's MySQL (required) |
 | `PEER_CENTRAL_URL`, `PEER_FRAG2_URL`, `PEER_FRAG3_URL` | base URLs of the nodes (read now, used once replication is implemented) |
 | `LISTEN_ADDR` | required, for example `:8080` (the Docker files set it for you) |
-| `DEFAULT_ISOLATION` | isolation level for trip requests that send no `?isolation=` (RU, RC, RR, SER or the full name). Empty means the parameter is required. The team sets it after the isolation experiment |
+| `DEFAULT_ISOLATION` | isolation level for trip requests that send no `?isolation=` (RU, RC, RR, SER or the full name). Empty means READ COMMITTED. The team sets it after the isolation experiment |
 | `CLUSTER_SECRET` | optional shared secret. When set, `/admin/*` and `/internal/*` need the header `X-Cluster-Secret`; `/healthz` and `/api/status` stay open. Empty (the default in code) checks nothing. Use the same value on all three nodes |
 | `PEER_TIMEOUT_MS` | timeout for node-to-node calls, 100 to 30000, default 2000. Anything else stops the node at startup |
+| `LOCK_WAIT_SECONDS` | `innodb_lock_wait_timeout` set on the session of every trip transaction, 1 to 3600, default 5. A wait past it ends as a lock timeout conflict (409) |
+| `REQUEST_TIMEOUT_SECONDS` | limit for one trip request, 1 to 3600, default 30. When it expires the transaction is cancelled and rolled back |
 
 **Host tools** (`.env`, copied from `.env.example`; read by `cmd/dev`, `cmd/loadsample`, `cmd/testrunner` and by `make`):
 

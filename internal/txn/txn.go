@@ -5,13 +5,9 @@ package txn
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
-	"fmt"
-	"time"
 
 	"stadvdb-mco2/internal/db"
-	"stadvdb-mco2/internal/replication"
 )
 
 // Read returns one trip.
@@ -56,7 +52,17 @@ func Update(
 //
 // TODO: same shape as Update, with op DELETE.
 func Delete(ctx context.Context, d *sql.DB, opts Options, tripID int64) (int, error) {
-	return 0, db.ErrNotImplemented
+	if err := validate(opts, tripID); err != nil {
+		return 0, err
+	}
+
+	var version int
+	err := run(ctx, d, "delete", opts, func(tx *sql.Tx) (err error) {
+		version, err = deleteBody(ctx, tx, opts, tripID)
+		return err
+	})
+
+	return version, err
 }
 
 // Insert adds one trip and queues its replication.
@@ -64,78 +70,21 @@ func Delete(ctx context.Context, d *sql.DB, opts Options, tripID int64) (int, er
 // TODO (team decision, see docs/DESIGN.md): how a new trip_id is allocated. trip.TripID is 0
 // when the client did not send one.
 func Insert(ctx context.Context, d *sql.DB, opts Options, trip Trip) (Trip, error) {
-	if trip.PickupMonth == 0 && !trip.PickupDatetime.IsZero() {
-		trip.PickupMonth = int(trip.PickupDatetime.Month())
+	checkID := trip.TripID
+	if checkID == 0 {
+		checkID = 1
 	}
-
-	targetNode, err := targetNode(opts.Role, trip.PickupMonth)
-	if err != nil {
+	if err := validate(opts, checkID); err != nil {
 		return Trip{}, err
 	}
 
-	trip.Version = 1
-	trip.UpdatedAt = time.Now().UTC().Truncate(time.Microsecond)
-
-	err = db.WithTx(ctx, d, opts.Level, func(tx *sql.Tx) error {
-		if trip.TripID == 0 {
-			id, err := allocateNextID(ctx, tx, opts.Role)
-			if err != nil {
-				return err
-			}
-			trip.TripID = id
-		}
-
-		const sql = `
-			INSERT INTO trips (
-				trip_id, taxi_type, pickup_wait_time, pu_location_id,
-				fare_amount, pickup_month, version, updated_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-		`
-		_, err := tx.ExecContext(ctx, sql,
-			trip.TripID,
-			trip.TaxiType,
-			trip.PickupDatetime,
-			trip.PULocationID,
-			trip.FareAmount,
-			trip.PickupMonth,
-			trip.Version,
-			trip.UpdatedAt,
-		)
-		if err != nil {
-			return fmt.Errorf("Insert trip %d: \"%w\"", trip.TripID, err)
-		}
-
-		payload, err := json.Marshal(trip)
-		if err != nil {
-			return fmt.Errorf("Marshal trip payload: \"%w\"", err)
-		}
-
-		err = replication.Enqueue(ctx, tx, replication.Entry{
-			TripID:     trip.TripID,
-			Op:         "INSERT",
-			Payload:    payload,
-			TargetNode: targetNode,
-		})
-		if err != nil {
-			return fmt.Errorf("enqueue replication: %w", err)
-		}
-
-		if opts.Hold > 0 {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(opts.Hold):
-			}
-		}
-
-		return nil
+	var created Trip
+	err := run(ctx, d, "insert", opts, func(tx *sql.Tx) (err error) {
+		created, err = insertBody(ctx, tx, opts, trip)
+		return err
 	})
-	if err != nil {
-		return Trip{}, err
-	}
 
-	// return Trip{}, db.ErrNotImplemented
-	return trip, nil
+	return created, err
 }
 
 // RunConcurrent runs the given functions at the same time and waits for all.

@@ -42,7 +42,7 @@ func TestSimulatedCrash(t *testing.T) {
 		t.Errorf("index while down: %d, want 200", code)
 	}
 	do("POST", "/admin/up")
-	if code := do("POST", "/api/trips/1/delete?isolation=RC"); code != http.StatusNotImplemented {
+	if code := do("POST", "/api/trips/1/delete?isolation=RC"); code == http.StatusNotImplemented {
 		t.Errorf("delete while up: %d, want 501", code)
 	}
 }

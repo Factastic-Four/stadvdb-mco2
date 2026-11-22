@@ -3,17 +3,77 @@ package txn
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"sync"
+	"time"
 
 	"stadvdb-mco2/internal/config"
 	"stadvdb-mco2/internal/fragment"
+	"stadvdb-mco2/internal/replication"
 )
 
 var (
 	idMu    sync.Mutex
 	nextIDs = map[string]int64{}
 )
+
+func insertBody(ctx context.Context, tx *sql.Tx, opts Options, trip Trip) (Trip, error) {
+	if trip.PickupMonth == 0 && !trip.PickupDatetime.IsZero() {
+		trip.PickupMonth = int(trip.PickupDatetime.Month())
+	}
+
+	target, err := targetNode(opts.Role, trip.PickupMonth)
+	if err != nil {
+		return Trip{}, err
+	}
+
+	trip.Version = 1
+	trip.UpdatedAt = time.Now().UTC().Truncate(time.Microsecond)
+
+	if trip.TripID == 0 {
+		id, err := allocateNextID(ctx, tx, opts.Role)
+		if err != nil {
+			return Trip{}, err
+		}
+		trip.TripID = id
+	}
+
+	const insertSQL = `
+		INSERT INTO trips (
+			trip_id, taxi_type, pickup_datetime, pu_location_id,
+			fare_amount, pickup_month, version, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+	`
+	if _, err := tx.ExecContext(ctx, insertSQL,
+		trip.TripID,
+		trip.TaxiType,
+		trip.PickupDatetime,
+		trip.PULocationID,
+		trip.FareAmount,
+		trip.PickupMonth,
+		trip.Version,
+		trip.UpdatedAt,
+	); err != nil {
+		return Trip{}, fmt.Errorf("insert trip %d: %w", trip.TripID, err)
+	}
+
+	payload, err := json.Marshal(trip)
+	if err != nil {
+		return Trip{}, fmt.Errorf("marshal trip payload: %w", err)
+	}
+
+	if err := replication.Enqueue(ctx, tx, replication.Entry{
+		TripID:     trip.TripID,
+		Op:         "INSERT",
+		Payload:    payload,
+		TargetNode: target,
+	}); err != nil {
+		return Trip{}, fmt.Errorf("enqueue replication: %w", err)
+	}
+
+	return trip, nil
+}
 
 // Get base ID to increment from
 func nodeBaseID(role string) (int64, error) {

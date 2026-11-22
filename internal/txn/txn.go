@@ -8,18 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sync"
 	"time"
 
-	"stadvdb-mco2/internal/config"
 	"stadvdb-mco2/internal/db"
-	"stadvdb-mco2/internal/fragment"
 	"stadvdb-mco2/internal/replication"
-)
-
-var (
-	idMu    sync.Mutex
-	nextIDs = map[string]int64{}
 )
 
 // Read returns one trip.
@@ -76,7 +68,7 @@ func Insert(ctx context.Context, d *sql.DB, opts Options, trip Trip) (Trip, erro
 		trip.PickupMonth = int(trip.PickupDatetime.Month())
 	}
 
-	targetNode, err := TargetNode(opts.Role, trip.PickupMonth)
+	targetNode, err := targetNode(opts.Role, trip.PickupMonth)
 	if err != nil {
 		return Trip{}, err
 	}
@@ -86,7 +78,7 @@ func Insert(ctx context.Context, d *sql.DB, opts Options, trip Trip) (Trip, erro
 
 	err = db.WithTx(ctx, d, opts.Level, func(tx *sql.Tx) error {
 		if trip.TripID == 0 {
-			id, err := AllocateNextID(ctx, tx, opts.Role)
+			id, err := allocateNextID(ctx, tx, opts.Role)
 			if err != nil {
 				return err
 			}
@@ -153,65 +145,4 @@ func Insert(ctx context.Context, d *sql.DB, opts Options, trip Trip) (Trip, erro
 // test cases to get real overlap.
 func RunConcurrent(ctx context.Context, fns ...func(context.Context) error) []error {
 	return []error{db.ErrNotImplemented}
-}
-
-// Get base ID to increment from
-func NodeBaseID(role string) (int64, error) {
-	switch role {
-	case config.RoleCentral:
-		return 1_000_000, nil
-	case config.RoleFrag2:
-		return 1_000_001, nil
-	case config.RoleFrag3:
-		return 1_000_002, nil
-	default:
-		return 0, fmt.Errorf("Unknown node role \"%q\"", role)
-	}
-}
-
-// Allocate next ID for a row
-func AllocateNextID(ctx context.Context, tx *sql.Tx, role string) (int64, error) {
-	baseStart, err := NodeBaseID(role)
-	if err != nil {
-		return 0, err
-	}
-
-	idMu.Lock()
-	defer idMu.Unlock()
-
-	if current, ok := nextIDs[role]; ok {
-		nextIDs[role] = current + 3
-		return current, nil
-	}
-
-	var localMaxID int64
-	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(trip_id), 0) FROM trips`).Scan(&localMaxID); err != nil {
-		return 0, fmt.Errorf("Query max trip_id: \"%w\"", err)
-	}
-
-	first := baseStart
-	for first <= localMaxID {
-		first += 3
-	}
-
-	nextIDs[role] = first + 3
-	return first, nil
-}
-
-// Determine node owner of row
-func TargetNode(role string, pickupMonth int) (string, error) {
-	owner, err := fragment.Owner(fragment.Row{PickupMonth: pickupMonth})
-	if err != nil {
-		return "", err
-	}
-
-	if role == config.RoleCentral {
-		return owner, nil
-	}
-
-	if role != owner {
-		return "", fmt.Errorf("Node %s does not own pickup_month %d (owned by %s)", role, pickupMonth, owner)
-	}
-
-	return config.RoleCentral, nil
 }

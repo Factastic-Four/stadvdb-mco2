@@ -9,8 +9,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-
-	"stadvdb-mco2/internal/db"
+	//"stadvdb-mco2/internal/db"
 )
 
 // Entry is one row of replication_log.

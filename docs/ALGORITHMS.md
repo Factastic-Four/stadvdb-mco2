@@ -16,8 +16,8 @@ first, then sends the change to the other side.
    create the same ID.
 5. A delete sets the deleted flag and adds 1 to version. No row is removed.
 6. The version starts at 1 and goes up by 1 on every change.
-7. The conflict log records every case where two changes have equal versions
-   and different content.
+7. The conflict log on Central records every case where two changes have equal
+   versions and different content.
 
 ### A.2 Where a write runs
 1. The user sends a write for trip T to node N.
@@ -62,11 +62,13 @@ first, then sends the change to the other side.
    incoming row.
 4. If the incoming version is lower, skip it.
 5. If the versions are equal and the content is identical, skip it. If the
-   content differs, write one row to the conflict log: trip ID, both values,
-   both nodes and the winner. The Central version wins. Central skips the
-   incoming row. An owner node applies the incoming row. The conflict log has
-   a unique key on trip ID, version and source node, so a resent change does
-   not add a second row.
+   versions are equal and the content differs, Central wins.
+   - On Central, write one row to the conflict log: trip ID, both values,
+     both nodes and the winner. Skip the incoming row and answer 200.
+   - On an owner node, apply the incoming row and write no log row. Answer
+     200. Central already logged the same conflict.
+   - The conflict log has a unique key on trip ID, version and source node.
+     A resent change does not add a second row.
 6. Commit and answer 200. Also answer 200 for a skip, so the sender marks the
    row SENT.
 7. If the transaction fails, roll back and answer 500. The sender retries.
@@ -91,7 +93,7 @@ Example:
 5. Node 2 receives version 2 with fare 30. The versions tie and the content
    differs, so Central wins. Node 2 applies the change.
 6. Both nodes hold version 2 with fare 30. The fare 20 is overwritten, and the
-   conflict log shows it.
+   conflict log on Central shows it.
 
 ### A.7 Reads and transparency
 1. A node answers a read locally if it holds the row. Otherwise, it asks
@@ -121,7 +123,8 @@ Example:
 **Replication, locks and logs**
 
 4. A higher version wins even if it is not the later write. The node with
-   more writes wins. The conflict log records each case.
+   more writes wins. The conflict log records only ties. A lower version is
+   skipped without a log entry.
 5. Copies can differ for a short time, until the outbox is empty.
 6. The sender stops at the first failed row for a target, so one stuck row
    delays the rest.
@@ -152,7 +155,7 @@ A node that comes back does not ask for a copy of the data. Its peers still hold
 ### B.2 Steps when a node comes back
 1. The node starts (`POST /admin/up` or process start). After a simulated crash it clears the down flag. After a real stop, MySQL first finishes its own crash recovery, which restores every committed row and the outbox rows committed with them (A.3 step 5). From this point the node answers reads and writes again. A read can be old until step 3 is done (A.7 step 5).
 2. Find what was missed: the peers hold PENDING rows whose target is this node. While the node was down, it answered 503 to `/internal/replicate`, so those rows stayed PENDING. Each peer's sender retries after at most 10 seconds (A.4 step 5) and now succeeds.
-3. Receive and apply: each peer delivers its rows in log_id order. The node applies each row with the receiver rule (A.5). A higher version applies, and a lower or identical version is skipped. An equal version with different content goes to the conflict log, and Central wins. The node answers 200 for a skip too, so the sender marks the row SENT.
+3. Receive and apply: each peer delivers its rows in log_id order. The node applies each row with the receiver rule (A.5). A higher version applies, and a lower or identical version is skipped. An equal version with different content goes to the conflict log on Central, and Central wins. The node answers 200 for a skip too, so the sender marks the row SENT.
 4. Flush its own outbox: the node's sender delivers its PENDING rows to each target in log_id order, including rows committed before the crash. Rows for a target that is still down stay PENDING.
 5. Resume normal traffic: nothing else is needed, because the node already answers requests from step 1.
 6. Verify (B.3).
@@ -171,7 +174,7 @@ Run each test 3 times. Log for each run the rows written during the outage, the 
 2. Stop Node 2. Write rows of months 1 to 6 on Central. The writes include at least one insert and one update. Restart Node 2. It must receive them (cases 3 and 4).
 3. Stop a node right after a write commits. After restart, the row and its outbox row must both exist, and the change must be delivered (A.3). A real stop (`CRASH_MODE=docker`) also tests MySQL's own recovery.
 4. Send the same change twice. The second copy must be skipped and answered 200, with no second conflict log row (A.5).
-5. Update the same trip on Central and on its owner at the same moment (A.6 example). Both must end with Central's value, with one conflict log row.
+5. Update the same trip on Central and on its owner at the same moment (A.6 example). Both must end with Central's value, with one conflict log row, on Central.
 6. Stop the target during delivery and restart it. Delivery must continue with no gaps and no duplicates.
 7. Make the receiver's transaction fail while it applies a change, for example by holding a lock on the row (C.2 step 3). The receiver must roll back and answer 500, or the sender's timeout must expire first. In both cases the row stays PENDING and the sender retries. Run it once with Central as the receiver (case 1) and once with a node as the receiver (case 3). After the lock is released, the change must apply once, with no duplicate and no second conflict log row.
 8. Create PENDING rows in the outboxes, for example by writing while one node is stopped. Then stop all three nodes. Restart them in a different order in each run (for example Central first, then Central last). All outboxes must empty and all copies must match.

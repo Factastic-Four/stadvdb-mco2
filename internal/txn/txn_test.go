@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -356,5 +357,141 @@ func TestClassifyPassesNilAndUnrelatedErrorsThrough(t *testing.T) {
 	other := errors.New("boom")
 	if classify(nil) != nil || classify(other) != other {
 		t.Error("classify must pass nil and unrelated errors through")
+	}
+}
+
+func deleteTrip(t *testing.T, d *sql.DB, id int64) (int, error) {
+	t.Helper()
+	return Delete(testCtx(t), d, readCommitted, id)
+}
+
+func TestDeleteSetsTheFlagRaisesVersionAndHidesTheTripFromEveryRead(t *testing.T) {
+	d := openDB(t)
+	id := seedTrip(t, d, 100)
+	t.Cleanup(func() { d.Exec(`DELETE FROM replication_log WHERE trip_id = ?`, id) })
+	version, err := deleteTrip(t, d, id)
+	if err != nil || version != 2 {
+		t.Fatalf("got version %d, %v, want 2", version, err)
+	}
+	var deleted, stored int
+	if err := d.QueryRow(`SELECT deleted, version FROM trips WHERE trip_id = ?`, id).
+		Scan(&deleted, &stored); err != nil || deleted != 1 || stored != 2 {
+		t.Errorf("row kept? deleted=%d version=%d err=%v, want the row kept with deleted=1", deleted, stored, err)
+	}
+	if _, err := Read(testCtx(t), d, readCommitted, id); !errors.Is(err, db.ErrNotFound) {
+		t.Errorf("read of a deleted trip: %v, want not found", err)
+	}
+	if _, err := db.GetTrip(testCtx(t), d, id); !errors.Is(err, db.ErrNotFound) {
+		t.Errorf("GetTrip of a deleted trip: %v, want not found", err)
+	}
+	listed, err := db.ListTrips(testCtx(t), d, 10, 0, fmt.Sprint(id))
+	if err != nil || len(listed) != 0 {
+		t.Errorf("ListTrips found %+v, %v, want nothing", listed, err)
+	}
+}
+
+func TestDeleteOfADeletedOrMissingTripIsNotFoundWithAndWithoutLock(t *testing.T) {
+	d := openDB(t)
+	id := seedTrip(t, d, 101)
+	t.Cleanup(func() { d.Exec(`DELETE FROM replication_log WHERE trip_id = ?`, id) })
+	if _, err := deleteTrip(t, d, id); err != nil {
+		t.Fatal(err)
+	}
+	for _, lock := range []bool{false, true} {
+		opts := Options{Level: sql.LevelReadCommitted, Lock: lock, Role: config.RoleCentral}
+		if _, err := Delete(testCtx(t), d, opts, id); !errors.Is(err, db.ErrNotFound) {
+			t.Errorf("lock=%v second delete: %v, want not found", lock, err)
+		}
+		if _, err := Delete(testCtx(t), d, opts, missingID); !errors.Is(err, db.ErrNotFound) {
+			t.Errorf("lock=%v delete of a missing trip: %v, want not found", lock, err)
+		}
+		if _, err := Update(testCtx(t), d, opts, id, fare(5)); !errors.Is(err, db.ErrNotFound) {
+			t.Errorf("lock=%v update of a deleted trip: %v, want not found", lock, err)
+		}
+	}
+	if rows := outboxRowsOf(t, d, id); len(rows) != 1 || rows[0].Op != "DELETE" {
+		t.Errorf("outbox %+v, want exactly one DELETE row (failed calls queue nothing)", rows)
+	}
+}
+
+func TestDeleteQueuesOnePendingDeleteRowWithTheNewVersion(t *testing.T) {
+	d := openDB(t)
+	id := seedTrip(t, d, 102)
+	t.Cleanup(func() { d.Exec(`DELETE FROM replication_log WHERE trip_id = ?`, id) })
+	if _, err := deleteTrip(t, d, id); err != nil {
+		t.Fatal(err)
+	}
+	rows := outboxRowsOf(t, d, id)
+	if len(rows) != 1 || rows[0].Op != "DELETE" || rows[0].Status != "PENDING" ||
+		rows[0].Target != config.RoleFrag2 {
+		t.Fatalf("got outbox %+v, want one PENDING DELETE row for %s", rows, config.RoleFrag2)
+	}
+	var queued Trip
+	if err := json.Unmarshal([]byte(rows[0].Payload), &queued); err != nil || queued.Version != 2 {
+		t.Errorf("payload %+v (%v), want version 2", queued, err)
+	}
+}
+
+func resetIDCache() {
+	idMu.Lock()
+	defer idMu.Unlock()
+	nextIDs = map[string]int64{}
+}
+
+func insertAs(t *testing.T, d *sql.DB, role string, month time.Month) Trip {
+	t.Helper()
+	trip := Trip{
+		TaxiType: 1, PULocationID: 7, FareAmount: 5,
+		PickupDatetime: time.Date(2025, month, 5, 10, 0, 0, 0, time.UTC),
+	}
+	got, err := Insert(testCtx(t), d, Options{Level: sql.LevelReadCommitted, Role: role}, trip)
+	if err != nil {
+		t.Fatalf("insert as %s: %v", role, err)
+	}
+	t.Cleanup(func() {
+		d.Exec(`DELETE FROM trips WHERE trip_id = ?`, got.TripID)
+		d.Exec(`DELETE FROM replication_log WHERE trip_id = ?`, got.TripID)
+	})
+	return got
+}
+
+func TestEachNodeInsertsIntoItsOwnIDRangeAndStaysThereAfterARestart(t *testing.T) {
+	d := openDB(t)
+	resetIDCache()
+	t.Cleanup(resetIDCache)
+
+	cases := []struct {
+		role  string
+		month time.Month
+	}{{config.RoleCentral, 3}, {config.RoleFrag2, 3}, {config.RoleFrag3, 9}}
+	for _, c := range cases {
+		start, end, err := nodeIDRange(c.role)
+		if err != nil {
+			t.Fatal(err)
+		}
+		first, second := insertAs(t, d, c.role, c.month), insertAs(t, d, c.role, c.month)
+		if first.TripID < start || second.TripID >= end || second.TripID != first.TripID+1 {
+			t.Errorf("%s got %d then %d, want consecutive IDs in [%d, %d)",
+				c.role, first.TripID, second.TripID, start, end)
+		}
+	}
+
+	otherStart, _, _ := nodeIDRange(config.RoleFrag3)
+	_, err := d.Exec(`REPLACE INTO trips (trip_id, taxi_type, pickup_datetime, pu_location_id,
+		fare_amount, pickup_month) VALUES (?, 1, '2025-03-04 08:30:00', 161, 10.00, 3)`, otherStart+5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Exec(`DELETE FROM trips WHERE trip_id = ?`, otherStart+5) })
+	resetIDCache()
+	start, end, _ := nodeIDRange(config.RoleCentral)
+	if got := insertAs(t, d, config.RoleCentral, 3); got.TripID < start || got.TripID >= end {
+		t.Errorf("after a restart central got %d, want an ID in [%d, %d)", got.TripID, start, end)
+	}
+}
+
+func TestUnknownRoleHasNoIDRange(t *testing.T) {
+	if _, _, err := nodeIDRange("nope"); err == nil {
+		t.Error("want an error for an unknown role")
 	}
 }

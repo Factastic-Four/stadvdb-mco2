@@ -17,8 +17,8 @@ const (
 	listQueryTimeout = 5 * time.Second
 	tripColumnsQuery = `SELECT trip_id, taxi_type, pickup_datetime, pu_location_id,
 		fare_amount, pickup_month, version, updated_at FROM trips`
-	listAllQuery = tripColumnsQuery + ` ORDER BY trip_id LIMIT ? OFFSET ?`
-	listOneQuery = tripColumnsQuery + ` WHERE trip_id = ? ORDER BY trip_id LIMIT ? OFFSET ?`
+	listAllQuery = tripColumnsQuery + ` WHERE deleted = 0 ORDER BY trip_id LIMIT ? OFFSET ?`
+	listOneQuery = tripColumnsQuery + ` WHERE trip_id = ? AND deleted = 0 ORDER BY trip_id LIMIT ? OFFSET ?`
 )
 
 var ErrBadListArgs = errors.New("bad list arguments")
@@ -108,7 +108,7 @@ func scanTrips(result *sql.Rows) ([]TripRow, error) {
 	return trips, result.Err()
 }
 
-const getTripQuery = tripColumnsQuery + ` WHERE trip_id = ?`
+const getTripQuery = tripColumnsQuery + ` WHERE trip_id = ? AND deleted = 0`
 
 func GetTrip(ctx context.Context, d *sql.DB, tripID int64) (TripRow, error) {
 	var row TripRow

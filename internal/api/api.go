@@ -105,7 +105,7 @@ func (s *Server) status(ctx context.Context) status.Status {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	// COUNT(*) is a full index scan; fine for a few hundred thousand rows.
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM trips`).Scan(&st.RowCount); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM trips WHERE deleted = 0`).Scan(&st.RowCount); err != nil {
 		st.Error = err.Error()
 		return st
 	}

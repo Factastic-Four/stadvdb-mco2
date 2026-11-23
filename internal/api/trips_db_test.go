@@ -127,6 +127,13 @@ func TestRealInsertUpdateDeleteGiveSuccessAndQueueOneOutboxRowEach(t *testing.T)
 		t.Fatalf("delete: %d %s", rec.Code, rec.Body.String())
 	}
 
+	for _, path := range []string{tripURL(id, "read"), tripURL(id, "delete"),
+		tripURL(id, "update")} {
+		if rec = send(h, "POST", path, `{"fare_amount":1}`); rec.Code != http.StatusNotFound {
+			t.Errorf("%s after delete: got %d, want 404", path, rec.Code)
+		}
+	}
+
 	ops := outboxOps(t, d, id)
 	if want := "INSERT UPDATE DELETE"; strings.Join(ops, " ") != want {
 		t.Errorf("outbox ops %v, want %s", ops, want)

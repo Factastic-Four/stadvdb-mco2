@@ -51,7 +51,7 @@ func Migrate(ctx context.Context, d *sql.DB, files fs.FS) error {
 		if err != nil {
 			return err
 		}
-		if _, err := d.ExecContext(ctx, string(body)); err != nil {
+		if _, err := d.ExecContext(ctx, string(body)); err != nil && !IsDuplicateColumn(err) {
 			return fmt.Errorf("migration %s: %w", name, err)
 		}
 	}

@@ -75,23 +75,27 @@ func insertBody(ctx context.Context, tx *sql.Tx, opts Options, trip Trip) (Trip,
 	return trip, nil
 }
 
-// Get base ID to increment from
-func nodeBaseID(role string) (int64, error) {
+const idRangeSize int64 = 1_000_000_000
+
+// TODO: A.1 rule 4 decides that each node creates IDs from its own range, but the numbers
+// are not decided. These are suggested values, to confirm with the team.
+func nodeIDRange(role string) (start, end int64, err error) {
 	switch role {
 	case config.RoleCentral:
-		return 1_000_000, nil
+		start = 1 * idRangeSize
 	case config.RoleFrag2:
-		return 1_000_001, nil
+		start = 2 * idRangeSize
 	case config.RoleFrag3:
-		return 1_000_002, nil
+		start = 3 * idRangeSize
 	default:
-		return 0, fmt.Errorf("Unknown node role \"%q\"", role)
+		return 0, 0, fmt.Errorf("Unknown node role \"%q\"", role)
 	}
+	return start, start + idRangeSize, nil
 }
 
-// Allocate next ID for a row
+// Allocate next ID for a row, from the node's own range
 func allocateNextID(ctx context.Context, tx *sql.Tx, role string) (int64, error) {
-	baseStart, err := nodeBaseID(role)
+	start, end, err := nodeIDRange(role)
 	if err != nil {
 		return 0, err
 	}
@@ -99,23 +103,22 @@ func allocateNextID(ctx context.Context, tx *sql.Tx, role string) (int64, error)
 	idMu.Lock()
 	defer idMu.Unlock()
 
-	if current, ok := nextIDs[role]; ok {
-		nextIDs[role] = current + 3
-		return current, nil
+	next, ok := nextIDs[role]
+	if !ok {
+		var maxInRange int64
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COALESCE(MAX(trip_id), 0) FROM trips WHERE trip_id >= ? AND trip_id < ?`,
+			start, end).Scan(&maxInRange); err != nil {
+			return 0, fmt.Errorf("Query max trip_id: \"%w\"", err)
+		}
+		next = max(start, maxInRange+1)
+	}
+	if next >= end {
+		return 0, fmt.Errorf("Node %s has used all trip IDs in its range", role)
 	}
 
-	var localMaxID int64
-	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(trip_id), 0) FROM trips`).Scan(&localMaxID); err != nil {
-		return 0, fmt.Errorf("Query max trip_id: \"%w\"", err)
-	}
-
-	first := baseStart
-	for first <= localMaxID {
-		first += 3
-	}
-
-	nextIDs[role] = first + 3
-	return first, nil
+	nextIDs[role] = next + 1
+	return next, nil
 }
 
 // Determine node owner of row

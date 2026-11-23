@@ -24,7 +24,8 @@ func TestListTripsReturnsRowsInOrder(t *testing.T) {
 	if rows[0].FareAmount != 12.5 || rows[0].PickupMonth != 7 || rows[0].PULocationID != 161 {
 		t.Errorf("columns were not scanned correctly: %+v", rows[0])
 	}
-	if strings.Contains(rec.queries[0], "WHERE") || !strings.Contains(rec.queries[0], "LIMIT") {
+	if !strings.Contains(rec.queries[0], "WHERE deleted = 0") ||
+		!strings.Contains(rec.queries[0], "LIMIT") {
 		t.Errorf("unexpected query %q", rec.queries[0])
 	}
 	if rec.queryArgs[0][0].Value != int64(25) || rec.queryArgs[0][1].Value != int64(50) {

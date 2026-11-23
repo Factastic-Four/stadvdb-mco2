@@ -47,7 +47,7 @@ func updateStatement(tripID int64, fields UpdateFields) (string, []any) {
 		args = append(args, change.value)
 	}
 
-	return "UPDATE trips SET " + strings.Join(sets, ", ") + " WHERE trip_id = ?",
+	return "UPDATE trips SET " + strings.Join(sets, ", ") + " WHERE trip_id = ? AND deleted = 0",
 		append(args, tripID)
 }
 

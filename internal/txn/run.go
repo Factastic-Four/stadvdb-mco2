@@ -106,7 +106,16 @@ type queryer interface {
 }
 
 func selectTrip(ctx context.Context, q queryer, tripID int64, forUpdate bool) (Trip, error) {
+	return loadTrip(ctx, q, tripID, forUpdate, false)
+}
+
+func loadTrip(
+	ctx context.Context, q queryer, tripID int64, forUpdate, includeDeleted bool,
+) (Trip, error) {
 	query := `SELECT ` + tripColumns + ` FROM trips WHERE trip_id = ?`
+	if !includeDeleted {
+		query += ` AND deleted = 0`
+	}
 	if forUpdate {
 		query += ` FOR UPDATE`
 	}

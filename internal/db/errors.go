@@ -9,6 +9,7 @@ import (
 const (
 	mysqlLockWaitTimeout uint16 = 1205
 	mysqlDeadlock        uint16 = 1213
+	mysqlDuplicateColumn uint16 = 1060
 )
 
 var (
@@ -27,6 +28,10 @@ func IsDeadlock(err error) bool {
 
 func IsLockWaitTimeout(err error) bool {
 	return hasMySQLCode(err, mysqlLockWaitTimeout)
+}
+
+func IsDuplicateColumn(err error) bool {
+	return hasMySQLCode(err, mysqlDuplicateColumn)
 }
 
 func IsConflict(err error) bool {

@@ -19,8 +19,8 @@ func deleteBody(ctx context.Context, tx *sql.Tx, opts Options, tripID int64) (in
 
 	const deleteSQL = `
 		UPDATE trips
-		SET version = version + 1, updated_at = CURRENT_TIMESTAMP(6)
-		WHERE trip_id = ?
+		SET deleted = 1, version = version + 1, updated_at = CURRENT_TIMESTAMP(6)
+		WHERE trip_id = ? AND deleted = 0
 	`
 	result, err := tx.ExecContext(ctx, deleteSQL, tripID)
 	if err != nil {
@@ -34,7 +34,7 @@ func deleteBody(ctx context.Context, tx *sql.Tx, opts Options, tripID int64) (in
 		return 0, fmt.Errorf("trip %d: %w", tripID, db.ErrNotFound)
 	}
 
-	trip, err := selectTrip(ctx, tx, tripID, false)
+	trip, err := loadTrip(ctx, tx, tripID, false, true)
 	if err != nil {
 		return 0, err
 	}

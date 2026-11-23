@@ -31,6 +31,19 @@ type outboxRow struct {
 	SentAt     sql.NullTime
 }
 
+func openCleanDB(t *testing.T, schema string) *sql.DB {
+	t.Helper()
+	database := testdb.Open(t, schema)
+	clearOutbox := func() {
+		if _, err := database.Exec(`DELETE FROM replication_log`); err != nil {
+			t.Errorf("clear replication_log: %v", err)
+		}
+	}
+	clearOutbox()
+	t.Cleanup(clearOutbox)
+	return database
+}
+
 func contextWithTimeout(t *testing.T) context.Context {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), testTimeoutSeconds*time.Second)
@@ -103,7 +116,7 @@ func newUpdateEntry(t *testing.T, targetNode string, fare float64) replication.E
 
 // AC: an update creates one PENDING row for the other copy.
 func TestGivenUpdateInTransaction_WhenCommitted_ThenOnePendingRowForOtherCopy(t *testing.T) {
-	database := testdb.Open(t, "repl_enqueue_pending")
+	database := openCleanDB(t, "repl_enqueue_pending")
 	testdb.SeedTrip(t, database, seededTripID)
 	ctx := contextWithTimeout(t)
 
@@ -159,7 +172,7 @@ func TestGivenUpdateInTransaction_WhenCommitted_ThenOnePendingRowForOtherCopy(t 
 
 // AC: an update creates one PENDING row for the other copy (fragment targets).
 func TestGivenEnqueueForEachFragment_WhenCommitted_ThenEachRowTargetsItsFragment(t *testing.T) {
-	database := testdb.Open(t, "repl_enqueue_fragment")
+	database := openCleanDB(t, "repl_enqueue_fragment")
 	testdb.SeedTrip(t, database, seededTripID)
 	ctx := contextWithTimeout(t)
 
@@ -184,7 +197,7 @@ func TestGivenEnqueueForEachFragment_WhenCommitted_ThenEachRowTargetsItsFragment
 
 // AC: row and change commit or roll back together (commit).
 func TestGivenEnqueueAndUpdate_WhenTransactionCommits_ThenRowAndChangeBothVisible(t *testing.T) {
-	database := testdb.Open(t, "repl_commit_together")
+	database := openCleanDB(t, "repl_commit_together")
 	testdb.SeedTrip(t, database, seededTripID)
 	ctx := contextWithTimeout(t)
 
@@ -213,7 +226,7 @@ func TestGivenEnqueueAndUpdate_WhenTransactionCommits_ThenRowAndChangeBothVisibl
 
 // AC: row and change commit or roll back together (rollback).
 func TestGivenEnqueueAndUpdate_WhenTransactionFailsAfterEnqueue_ThenRowAndChangeBothRolledBack(t *testing.T) {
-	database := testdb.Open(t, "repl_rollback_together")
+	database := openCleanDB(t, "repl_rollback_together")
 	testdb.SeedTrip(t, database, seededTripID)
 	ctx := contextWithTimeout(t)
 
@@ -247,7 +260,7 @@ func TestGivenEnqueueAndUpdate_WhenTransactionFailsAfterEnqueue_ThenRowAndChange
 // AC: row and change commit or roll back together (the row lives in the
 // caller's transaction, not in a separate autocommit write).
 func TestGivenEnqueuedRowInOpenTransaction_WhenReadFromOtherSession_ThenHiddenUntilCommitAndGoneAfterRollback(t *testing.T) {
-	database := testdb.Open(t, "repl_caller_tx")
+	database := openCleanDB(t, "repl_caller_tx")
 	testdb.SeedTrip(t, database, seededTripID)
 	ctx := contextWithTimeout(t)
 
@@ -288,7 +301,7 @@ func TestGivenEnqueuedRowInOpenTransaction_WhenReadFromOtherSession_ThenHiddenUn
 // AC: row and change commit or roll back together (a failed enqueue must
 // reach the caller so the write is aborted instead of committed without a row).
 func TestGivenCancelledContext_WhenEnqueueing_ThenErrorLetsCallerRollBack(t *testing.T) {
-	database := testdb.Open(t, "repl_enqueue_error")
+	database := openCleanDB(t, "repl_enqueue_error")
 	testdb.SeedTrip(t, database, seededTripID)
 	ctx := contextWithTimeout(t)
 

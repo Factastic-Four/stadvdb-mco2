@@ -1,6 +1,7 @@
 package api
 
 import (
+	"database/sql"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -28,7 +29,7 @@ func realAPI(t *testing.T, lockWait time.Duration) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := config.Config{NodeID: "test", DefaultIsolation: "READ COMMITTED", LockWait: lockWait}
+	cfg := config.Config{Role: config.RoleCentral, NodeID: "test", DefaultIsolation: "READ COMMITTED", LockWait: lockWait}
 	return New(cfg, d, tmpl, nil).Handler()
 }
 
@@ -97,4 +98,56 @@ func TestRealLockTimeoutGives409WithTheMySQLText(t *testing.T) {
 		!strings.Contains(secondBody, "1205") {
 		t.Errorf("got %d and %d %s, want 200 and 409 with error 1205", first, second, secondBody)
 	}
+}
+
+func TestRealInsertUpdateDeleteGiveSuccessAndQueueOneOutboxRowEach(t *testing.T) {
+	d := testdb.Open(t, dbTestSchema)
+	tmpl, err := web.Templates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Config{Role: config.RoleCentral, NodeID: "test", DefaultIsolation: "READ COMMITTED"}
+	h := New(cfg, d, tmpl, nil).Handler()
+
+	rec := send(h, "POST", "/api/trips", validInsert)
+	trip := tripOf(t, rec)
+	if rec.Code != http.StatusCreated || trip["version"] != 1.0 {
+		t.Fatalf("insert: %d %s", rec.Code, rec.Body.String())
+	}
+	id := int64(trip["trip_id"].(float64))
+	t.Cleanup(func() {
+		d.Exec(`DELETE FROM trips WHERE trip_id = ?`, id)
+		d.Exec(`DELETE FROM replication_log WHERE trip_id = ?`, id)
+	})
+
+	if rec = send(h, "POST", tripURL(id, "update"), `{"fare_amount":12.5}`); rec.Code != http.StatusOK {
+		t.Fatalf("update: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec = send(h, "POST", tripURL(id, "delete"), ""); rec.Code != http.StatusOK {
+		t.Fatalf("delete: %d %s", rec.Code, rec.Body.String())
+	}
+
+	ops := outboxOps(t, d, id)
+	if want := "INSERT UPDATE DELETE"; strings.Join(ops, " ") != want {
+		t.Errorf("outbox ops %v, want %s", ops, want)
+	}
+}
+
+func outboxOps(t *testing.T, d *sql.DB, id int64) []string {
+	t.Helper()
+	rows, err := d.Query(
+		`SELECT op FROM replication_log WHERE trip_id = ? AND status = 'PENDING' ORDER BY log_id`, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var ops []string
+	for rows.Next() {
+		var op string
+		if err := rows.Scan(&op); err != nil {
+			t.Fatal(err)
+		}
+		ops = append(ops, op)
+	}
+	return ops
 }

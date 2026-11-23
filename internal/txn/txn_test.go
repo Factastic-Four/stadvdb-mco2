@@ -3,12 +3,14 @@ package txn
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"stadvdb-mco2/internal/config"
 	"stadvdb-mco2/internal/db"
 	"stadvdb-mco2/internal/testdb"
 )
@@ -19,7 +21,7 @@ const (
 	missingID  = baseTripID + 999
 )
 
-var readCommitted = Options{Level: sql.LevelReadCommitted}
+var readCommitted = Options{Level: sql.LevelReadCommitted, Role: config.RoleCentral}
 
 func openDB(t *testing.T) *sql.DB { return testdb.Open(t, testSchema) }
 
@@ -110,6 +112,69 @@ func TestUpdateRaisesVersionByOneChangesOnlyTheGivenFieldsAndReturnsTheRow(t *te
 	}
 }
 
+func outboxRowsOf(t *testing.T, d *sql.DB, id int64) (rows []struct{ Op, Target, Status, Payload string }) {
+	t.Helper()
+	result, err := d.QueryContext(testCtx(t),
+		`SELECT op, target_node, status, payload FROM replication_log WHERE trip_id = ? ORDER BY log_id`, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer result.Close()
+	for result.Next() {
+		var row struct{ Op, Target, Status, Payload string }
+		if err := result.Scan(&row.Op, &row.Target, &row.Status, &row.Payload); err != nil {
+			t.Fatal(err)
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+func TestUpdateQueuesOnePendingUpdateRowForTheOwnerWithTheNewVersion(t *testing.T) {
+	d := openDB(t)
+	id := seedTrip(t, d, 90)
+	t.Cleanup(func() { d.Exec(`DELETE FROM replication_log WHERE trip_id = ?`, id) })
+	got, err := Update(testCtx(t), d, readCommitted, id, fare(41))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := outboxRowsOf(t, d, id)
+	if len(rows) != 1 || rows[0].Op != "UPDATE" || rows[0].Status != "PENDING" ||
+		rows[0].Target != config.RoleFrag2 {
+		t.Fatalf("got outbox %+v, want one PENDING UPDATE row for %s", rows, config.RoleFrag2)
+	}
+	var queued Trip
+	if err := json.Unmarshal([]byte(rows[0].Payload), &queued); err != nil {
+		t.Fatal(err)
+	}
+	if queued.Version != got.Version || queued.FareAmount != 41 || queued.TripID != id {
+		t.Errorf("payload %+v, want version %d and fare 41", queued, got.Version)
+	}
+}
+
+func TestUpdateOnTheOwnerQueuesTheRowForCentral(t *testing.T) {
+	d := openDB(t)
+	id := seedTrip(t, d, 91)
+	t.Cleanup(func() { d.Exec(`DELETE FROM replication_log WHERE trip_id = ?`, id) })
+	opts := Options{Level: sql.LevelReadCommitted, Role: config.RoleFrag2}
+	if _, err := Update(testCtx(t), d, opts, id, fare(42)); err != nil {
+		t.Fatal(err)
+	}
+	if rows := outboxRowsOf(t, d, id); len(rows) != 1 || rows[0].Target != config.RoleCentral {
+		t.Errorf("got outbox %+v, want one row for %s", rows, config.RoleCentral)
+	}
+}
+
+func TestUpdateOfAMissingTripQueuesNothing(t *testing.T) {
+	d := openDB(t)
+	if _, err := Update(testCtx(t), d, readCommitted, missingID, fare(1)); err == nil {
+		t.Fatal("want not found")
+	}
+	if rows := outboxRowsOf(t, d, missingID); len(rows) != 0 {
+		t.Errorf("got outbox %+v, want none", rows)
+	}
+}
+
 func TestUpdateChangesEveryAllowedField(t *testing.T) {
 	d := openDB(t)
 	id := seedTrip(t, d, 3)
@@ -127,7 +192,7 @@ func TestUpdateChangesEveryAllowedField(t *testing.T) {
 func TestUpdateOfAMissingTripIsNotFoundWithAndWithoutLock(t *testing.T) {
 	d := openDB(t)
 	for _, lock := range []bool{false, true} {
-		opts := Options{Level: sql.LevelReadCommitted, Lock: lock}
+		opts := Options{Level: sql.LevelReadCommitted, Lock: lock, Role: config.RoleCentral}
 		_, err := Update(testCtx(t), d, opts, missingID, fare(1))
 		if !errors.Is(err, db.ErrNotFound) {
 			t.Errorf("lock=%t: got %v, want not found", lock, err)
@@ -151,7 +216,7 @@ func TestEveryLevelAndLockCombinationUpdatesAndRaisesVersionByOne(t *testing.T) 
 func combinations(levels []sql.IsolationLevel) []Options {
 	var all []Options
 	for _, level := range levels {
-		all = append(all, Options{Level: level}, Options{Level: level, Lock: true})
+		all = append(all, Options{Level: level, Role: config.RoleCentral}, Options{Level: level, Lock: true, Role: config.RoleCentral})
 	}
 	return all
 }
@@ -208,8 +273,8 @@ func TestConcurrentUpdatesBothApplyAndTheSecondValueWins(t *testing.T) {
 func TestLockTimeoutIsAConflictAndTheFirstUpdateStillCommits(t *testing.T) {
 	d := openDB(t)
 	id := seedTrip(t, d, 50)
-	first := Options{Level: sql.LevelReadCommitted, Lock: true, Hold: 3 * time.Second}
-	second := Options{Level: sql.LevelReadCommitted, Lock: true, LockWait: time.Second}
+	first := Options{Level: sql.LevelReadCommitted, Lock: true, Hold: 3 * time.Second, Role: config.RoleCentral}
+	second := Options{Level: sql.LevelReadCommitted, Lock: true, LockWait: time.Second, Role: config.RoleCentral}
 	firstErr, secondErr := updatePair(t, d, id, first, second, 300*time.Millisecond)
 	if firstErr != nil {
 		t.Errorf("first update failed: %v", firstErr)
@@ -277,7 +342,7 @@ func TestCancelledContextStopsTheHoldAndRollsBack(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
 	started := time.Now()
-	opts := Options{Level: sql.LevelReadCommitted, Hold: 5 * time.Second}
+	opts := Options{Level: sql.LevelReadCommitted, Hold: 5 * time.Second, Role: config.RoleCentral}
 	_, err := Update(ctx, d, opts, id, fare(99))
 	if !errors.Is(err, context.DeadlineExceeded) || time.Since(started) > 3*time.Second {
 		t.Errorf("got %v after %v, want a quick deadline error", err, time.Since(started))

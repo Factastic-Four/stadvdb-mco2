@@ -3,10 +3,12 @@ package txn
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strings"
 
 	"stadvdb-mco2/internal/db"
+	"stadvdb-mco2/internal/replication"
 )
 
 type assignment struct {
@@ -60,7 +62,32 @@ func updateBody(
 	if err := applyUpdate(ctx, tx, tripID, fields); err != nil {
 		return Trip{}, err
 	}
-	return selectTrip(ctx, tx, tripID, false)
+
+	trip, err := selectTrip(ctx, tx, tripID, false)
+	if err != nil {
+		return Trip{}, err
+	}
+
+	target, err := targetNode(opts.Role, trip.PickupMonth)
+	if err != nil {
+		return Trip{}, err
+	}
+
+	payload, err := json.Marshal(trip)
+	if err != nil {
+		return Trip{}, fmt.Errorf("marshal update payload: %w", err)
+	}
+
+	if err := replication.Enqueue(ctx, tx, replication.Entry{
+		TripID:     trip.TripID,
+		Op:         "UPDATE",
+		Payload:    payload,
+		TargetNode: target,
+	}); err != nil {
+		return Trip{}, fmt.Errorf("enqueue update replication: %w", err)
+	}
+
+	return trip, nil
 }
 
 func applyUpdate(ctx context.Context, tx *sql.Tx, tripID int64, fields UpdateFields) error {

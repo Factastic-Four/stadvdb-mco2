@@ -84,6 +84,7 @@ func (s *Server) prepare(w http.ResponseWriter, r *http.Request, name string) (t
 		return tripCall{}, false
 	}
 	opts.LockWait = s.cfg.LockWait
+	opts.Role = s.cfg.Role
 	return tripCall{name: name, label: "new", opts: opts}, true
 }
 

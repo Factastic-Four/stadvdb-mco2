@@ -13,7 +13,8 @@ first, then sends the change to the other side.
 2. Every row has two copies: one on Central and one on its owner.
 3. The pickup month of a trip never changes after the trip is created.
 4. Each node creates new trip IDs from its own range, so two nodes never
-   create the same ID.
+   create the same ID. Central starts at 1,000,000,000, Node 2 at 2,000,000,000
+   and Node 3 at 3,000,000,000. The loaded dataset keeps its IDs.
 5. A delete sets the deleted flag and adds 1 to version. No row is removed.
 6. The version starts at 1 and goes up by 1 on every change.
 7. The conflict log on Central records every case where two changes have equal
@@ -35,8 +36,8 @@ first, then sends the change to the other side.
 
 ### A.3 Local write transaction
 1. Begin a transaction at the chosen isolation level (C.2).
-2. Lock T, apply the change and add 1 to version (C.5 or C.6). An insert
-   creates the row with version 1.
+2. Lock T, apply the change and add 1 to version (C.5, C.6 or C.7).
+   An insert creates the row with version 1.
 3. Choose the target. If the node is Central, the target is the owner of T.
    Otherwise, the target is Central.
 4. Insert one outbox row with status PENDING. It holds the target, the

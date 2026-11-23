@@ -77,8 +77,6 @@ func insertBody(ctx context.Context, tx *sql.Tx, opts Options, trip Trip) (Trip,
 
 const idRangeSize int64 = 1_000_000_000
 
-// TODO: A.1 rule 4 decides that each node creates IDs from its own range, but the numbers
-// are not decided. These are suggested values, to confirm with the team.
 func nodeIDRange(role string) (start, end int64, err error) {
 	switch role {
 	case config.RoleCentral:

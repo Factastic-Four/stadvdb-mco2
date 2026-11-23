@@ -66,9 +66,6 @@ func Delete(ctx context.Context, d *sql.DB, opts Options, tripID int64) (int, er
 }
 
 // Insert adds one trip and queues its replication.
-//
-// TODO (team decision, see docs/DESIGN.md): how a new trip_id is allocated. trip.TripID is 0
-// when the client did not send one.
 func Insert(ctx context.Context, d *sql.DB, opts Options, trip Trip) (Trip, error) {
 	checkID := trip.TripID
 	if checkID == 0 {

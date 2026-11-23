@@ -104,6 +104,15 @@ before the report is written.
     It keeps casual calls out of `/admin` and `/internal`, but it is not
     authentication. There is no TLS, no per-node identity and no rate limit.
 
+## 7. ID allocation
+- **Status: DECIDED.**
+- Each node creates new trip IDs from its own range, so two nodes never create
+  the same ID.
+- Central starts at 1,000,000,000, Node 2 at 2,000,000,000 and Node 3 at
+  3,000,000,000.
+- The loaded dataset IDs stay below every range, so they never collide.
+- The pickup month, not the ID, decides which node owns a row.
+
 ## Open decisions summary
 1. Default isolation level (from the test grid)
 2. Limitations text (finalize at the end)

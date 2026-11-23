@@ -236,16 +236,16 @@ Facilities for recovery
 2. Read the target trip with an exclusive row lock. A concurrent writer waits here.
 3. If the trip does not exist or is soft-deleted, roll back at once, with no hold, and answer not found.
 4. Apply the change and increase `version` by one.
-5. Insert the outbox rows for the target nodes in the same transaction (section A).
+5. Insert one outbox row for the target in the same transaction (A.3 steps 3 and 4).
 6. Hold if requested, then commit. This releases the lock.
 7. The next writer reads the row as committed by this one, so no update is lost on this node.
 
 ### C.6 Insert path
 1. Begin the transaction (C.2).
-2. Insert the row with `version` 1 and insert its outbox rows in the same transaction.
+2. Insert the row with `version` 1 and insert one outbox row for the target in the same transaction (A.3 step 4).
 3. If the `trip_id` already exists, roll back and answer a conflict (409).
 4. Hold if requested, then commit.
-5. TBD: how `trip_id` is chosen so two nodes do not pick the same one (open question 2).
+5. If the `trip_id` is not given, the node allocates it from its own range (A.1 step 4), so two nodes never pick the same one.
 
 ### C.7 Delete path
 1. Delete is a soft delete: the row stays and a deleted flag is set. It follows C.5 exactly, setting the flag in step 4.
@@ -253,22 +253,24 @@ Facilities for recovery
 3. Deleting an already deleted trip answers not found.
 
 ### C.8 Where a write runs
-1. A node writes rows it holds. Central holds every row. A fragment holds the rows of its own months only.
+1. A node writes rows it holds. Central holds every row. A fragment holds the rows of its own months only. The rule is in A.2.
 2. A fragment that receives a write for a row it does not hold forwards the request to central before opening any local transaction. It holds no lock while it waits.
-3. After commit, the change replicates through the outbox to the other nodes (section A).
+3. If central is down (the connection fails before the write is sent), the fragment forwards to the owner of the row instead. If central times out after receiving the write, the fragment answers 504 and does not try the owner (A.2 step 4).
+4. The node that receives a forwarded write runs it locally. It takes the lock on its own copy only, so a write never holds locks on two nodes.
+5. After commit, the change replicates through the outbox to the other copy (A.3 step 4).
 
 ### C.9 Write + write on the same row, same node
 1. Transaction 1 holds the row lock and keeps the transaction open.
 2. Transaction 2 asks for the same lock and waits. [lock-experiments_read-committed Run 1: 31.67 s]
 3. Transaction 1 commits. Transaction 2 gets the lock and applies on top of the committed row.
-4. Both changes apply, `version` goes up by two, and the last writer's value wins.
+4. If the hold is shorter than the lock wait, both changes apply, `version` goes up by two, and the last writer's value wins. If the hold is longer, transaction 2 ends with 1205 (step 5).
 5. If transaction 2 waits past the 5 second lock wait, it ends with 1205 (C.11).
 
 ### C.10 Write + write on the same row, different nodes
-1. Two nodes can each commit a change to their own copy at the same time. The database cannot see this as a conflict, so it is resolved when the changes replicate.
-2. When a change arrives, the receiver compares its `version` with the local one. The higher version wins. A tie goes to central.
-3. After a tie, the losing node's change is discarded. This is a cross-node lost update and a known limit of this design.
-4. A forwarded write (C.8 step 2) runs on central, so it never creates this case.
+1. Every row has two copies: central and its owner. Both can commit a change to the same trip at the same time. The database cannot see this as a conflict, so it is resolved when the changes replicate (A.5).
+2. A forwarded write does not remove this case. It runs on central, but the owner can still write the row directly. When central is down, a forwarded write runs on the owner (A.2 step 4) and meets central's changes after central returns.
+3. When a change arrives, the receiver compares its `version` with the local one. The higher version wins. On a tie with different content, central wins and the conflict is logged on central.
+4. The losing change is discarded, whether it lost on a lower version or on a tie. This is a cross-node lost update and a known limit of this design (A.9 step 4).
 
 ### C.11 Detecting and handling conflicts
 1. Deadlock: the database rolls back one transaction (error 1213). The other proceeds. [lock-experiments_read-committed Run 2]
@@ -276,7 +278,7 @@ Facilities for recovery
 3. The node rolls back the failed transaction, which releases its locks.
 4. The node answers the client with a conflict status (409) carrying the error text, and logs the case, the level and the duration.
 5. The web path retries the whole transaction once on 1213 only. The test runner never retries, so it can count every conflict.
-6. The receiver answers 5xx on 1213 and 1205, and the sender retries from the outbox.
+6. The receiver answers 500 on 1213 and 1205 (A.5 step 7), and the sender retries from the outbox.
 
 ### C.12 Avoiding deadlocks by design
 1. A transaction touches one trip, so there is no lock ordering problem within a node.
@@ -295,5 +297,4 @@ Facilities for recovery
 8. Pick the default level from the 12-combination table, weighing anomalies, conflicts and throughput.
 
 ### C.14 Open questions
-1. How is `trip_id` allocated for inserts so two nodes never collide? (shared with section A)
-2. Who writes the migration for the deleted flag, and who updates `GetTrip`, `ListTrips`, the row count and `Converge`?
+None. The soft-delete migration and the matching changes to `GetTrip`, `ListTrips`, the row count and `Converge` are implementation tasks, not design questions.

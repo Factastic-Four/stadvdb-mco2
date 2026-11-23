@@ -37,13 +37,17 @@ before the report is written.
 
 ## 3. Isolation level choice
 - **Status: OPEN (decide from the test results).**
-- Test grid: RC and RR, each with and without an explicit row lock
-  (`FOR UPDATE`). RU and SER are run with the same locking method as RC to
-  document what they allow.
-- Compare levels with the lock fixed. Compare locking with the level fixed.
-- Choose the default level from anomalies seen, deadlocks, lock timeouts and
-  waiting per case. Justify it in the report.
-- Details: ALGORITHMS.md section C.
+- One lock method at every level. A write takes an exclusive row lock first
+  (`FOR UPDATE`). The level is the only thing that changes between runs.
+- The session lock wait is 5 seconds.
+- Main test: cases C1, C2 and C3 at 4 levels (RU, RC, RR, SER). That gives 12
+  combinations, with at least 3 runs each.
+- Lock ablation: a small separate test at RC and RR only. Run the write path
+  with and without the lock. Include a variant where the application computes
+  the value from an earlier read. Record whether an update is lost.
+- Choose the default level from the 12-combination results. Weigh anomalies,
+  conflicts and throughput. Justify it in the report.
+- Details: ALGORITHMS.md section C (C.1, C.2, C.3 and C.13).
 
 ## 4. Data transparency
 - **Status: DECIDED.**

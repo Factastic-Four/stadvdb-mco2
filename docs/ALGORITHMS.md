@@ -244,9 +244,9 @@ Facilities for recovery
 ### C.6 Insert path
 1. Begin the transaction (C.2).
 2. Insert the row with `version` 1 and insert one outbox row for the target in the same transaction (A.3 step 4).
-3. If the `trip_id` already exists, roll back and answer a conflict (409).
+3. If the `trip_id` already exists (data loader only), roll back and answer a conflict (409).
 4. Hold if requested, then commit.
-5. If the `trip_id` is not given, the node allocates it from its own range (A.1 step 4), so two nodes never pick the same one.
+5. A node always allocates the `trip_id` from its own range (A.1 rule 4). It rejects a request that carries a `trip_id` with 400. Only the data loader may set IDs.
 
 ### C.7 Delete path
 1. Delete is a soft delete: the row stays and a deleted flag is set. It follows C.5 exactly, setting the flag in step 4.

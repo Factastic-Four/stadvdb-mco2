@@ -9,6 +9,7 @@ import (
 
 	"stadvdb-mco2/internal/db"
 	"stadvdb-mco2/internal/eventlog"
+	"stadvdb-mco2/internal/replication"
 )
 
 const tripColumns = `trip_id, taxi_type, pickup_datetime, pu_location_id,
@@ -58,6 +59,8 @@ func run(
 	})
 	if err = classify(err); err != nil {
 		logFailure(op, opts, time.Since(started), err)
+	} else if op != "read" {
+		replication.Notify()
 	}
 	return err
 }

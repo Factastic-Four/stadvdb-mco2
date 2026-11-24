@@ -14,6 +14,7 @@ import (
 	"stadvdb-mco2/internal/config"
 	"stadvdb-mco2/internal/db"
 	"stadvdb-mco2/internal/eventlog"
+	"stadvdb-mco2/internal/peer"
 	"stadvdb-mco2/internal/replication"
 	"stadvdb-mco2/internal/web"
 	"stadvdb-mco2/migrations"
@@ -28,7 +29,6 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-
 	database, err := db.Open(ctx, cfg.DatabaseDSN)
 	if err != nil {
 		log.Fatal(err)
@@ -37,20 +37,22 @@ func main() {
 	if err := db.Migrate(ctx, database, migrations.Files); err != nil {
 		log.Fatal(err)
 	}
-
 	events, err := eventlog.NewLog(cfg.NodeID, eventLogSize)
 	if err != nil {
 		log.Fatal(err)
 	}
 	eventlog.SetDefault(events)
-
 	tmpl, err := web.Templates()
 	if err != nil {
 		log.Fatal(err)
 	}
-	go replication.RunSender(ctx, database)
 
-	srv := &http.Server{Addr: cfg.ListenAddr, Handler: api.New(cfg, database, tmpl, events).Handler()}
+	apiSrv := api.New(cfg, database, tmpl, events)
+	sender := replication.NewSender(cfg, database, peer.NewClient(cfg), apiSrv.Down, events)
+	replication.SetDefaultSender(sender)
+	go sender.Run(ctx)
+
+	srv := &http.Server{Addr: cfg.ListenAddr, Handler: apiSrv.Handler()}
 	go func() {
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

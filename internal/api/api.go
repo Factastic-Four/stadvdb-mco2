@@ -35,7 +35,7 @@ type Server struct {
 const logPanelSize = 50
 
 func New(cfg config.Config, d *sql.DB, tmpl *template.Template, events *eventlog.Log) *Server {
-	recvr := &replication.Receiver{DB: d}
+	recvr := &replication.Receiver{DB: d, Role: cfg.Role, Events: events}
 	return &Server{
 		cfg: cfg, db: d, tmpl: tmpl, recvr: recvr, events: events,
 		store: txnStore{db: d}, lister: dbLister{db: d}, peers: peer.NewClient(cfg),
@@ -162,6 +162,9 @@ func (s *Server) adminSetDown(down bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		s.down.Store(down)
 		s.events.Add(eventlog.KindNode, downMessage(down))
+		if !down {
+			replication.Notify()
+		}
 		if r.Header.Get("HX-Request") != "" {
 			s.render(w, "status", s.status(r.Context()))
 			return

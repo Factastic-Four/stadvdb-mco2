@@ -84,3 +84,17 @@ func Enqueue(ctx context.Context, tx *sql.Tx, e Entry) error {
 	_, err := tx.ExecContext(ctx, enqueueQuery, e.TripID, e.Op, payload, e.TargetNode)
 	return err
 }
+
+// FlushTarget wakes the default sender for a specific target role (or all targets if empty).
+func FlushTarget(target string) {
+	if s := defaultSender.Load(); s != nil {
+		s.FlushTarget(target)
+	}
+}
+
+// FlushAll wakes all target workers on the default sender, interrupting any backoff.
+func FlushAll() {
+	if s := defaultSender.Load(); s != nil {
+		s.FlushAll()
+	}
+}

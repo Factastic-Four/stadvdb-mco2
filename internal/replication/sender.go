@@ -53,8 +53,9 @@ type Sender struct {
 	pollInterval time.Duration
 	maxBackoff   time.Duration
 
-	targets []string
-	wakes   map[string]chan struct{}
+	targets    []string
+	wakes      map[string]chan struct{}
+	forceWakes map[string]chan struct{}
 }
 
 // NewSender constructs a Sender for the given node role.
@@ -66,6 +67,11 @@ func NewSender(
 	}
 	targets := targetRolesFor(cfg.Role)
 	wakes := make(map[string]chan struct{}, len(targets))
+	forceWakes := make(map[string]chan struct{}, len(targets))
+	for _, target := range targets {
+		wakes[target] = make(chan struct{}, 1)
+		forceWakes[target] = make(chan struct{}, 1)
+	}
 	for _, target := range targets {
 		wakes[target] = make(chan struct{}, 1)
 	}
@@ -79,6 +85,7 @@ func NewSender(
 		maxBackoff:   maxBackoff,
 		targets:      targets,
 		wakes:        wakes,
+		forceWakes:   forceWakes,
 	}
 }
 
@@ -117,6 +124,7 @@ func (s *Sender) runTarget(ctx context.Context, target string) {
 	defer ticker.Stop()
 
 	wake := s.wakes[target]
+	forceWake := s.forceWakes[target]
 	backoff := time.Duration(0)
 	failing := false
 
@@ -127,7 +135,7 @@ func (s *Sender) runTarget(ctx context.Context, target string) {
 		if s.isDown != nil && s.isDown() {
 			backoff = 0
 			failing = false
-			if !waitIdle(ctx, ticker.C, wake) {
+			if !waitIdle(ctx, ticker.C, wake, forceWake) {
 				return
 			}
 			continue
@@ -140,7 +148,7 @@ func (s *Sender) runTarget(ctx context.Context, target string) {
 				failing = false
 			}
 			backoff = 0
-			if !waitIdle(ctx, ticker.C, wake) {
+			if !waitIdle(ctx, ticker.C, wake, forceWake) {
 				return
 			}
 			continue
@@ -151,10 +159,9 @@ func (s *Sender) runTarget(ctx context.Context, target string) {
 			failing = true
 		}
 		backoff = nextBackoff(backoff, s.maxBackoff)
-		if !waitBackoff(ctx, backoff) {
+		if !waitBackoff(ctx, backoff, forceWake) {
 			return
 		}
-		// Drain any write notifications accumulated during backoff.
 		select {
 		case <-wake:
 		default:
@@ -162,7 +169,7 @@ func (s *Sender) runTarget(ctx context.Context, target string) {
 	}
 }
 
-func waitIdle(ctx context.Context, tick <-chan time.Time, wake <-chan struct{}) bool {
+func waitIdle(ctx context.Context, tick <-chan time.Time, wake, forceWake <-chan struct{}) bool {
 	select {
 	case <-ctx.Done():
 		return false
@@ -170,16 +177,20 @@ func waitIdle(ctx context.Context, tick <-chan time.Time, wake <-chan struct{}) 
 		return true
 	case <-wake:
 		return true
+	case <-forceWake:
+		return true
 	}
 }
 
-func waitBackoff(ctx context.Context, delay time.Duration) bool {
+func waitBackoff(ctx context.Context, delay time.Duration, forceWake <-chan struct{}) bool {
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
 	select {
 	case <-ctx.Done():
 		return false
 	case <-timer.C:
+		return true
+	case <-forceWake:
 		return true
 	}
 }
@@ -271,4 +282,28 @@ func (s *Sender) WithIntervals(poll, maxBackoff time.Duration) *Sender {
 		s.maxBackoff = maxBackoff
 	}
 	return s
+}
+
+// FlushTarget wakes the worker for target immediately, interrupting backoff.
+func (s *Sender) FlushTarget(target string) {
+	if target == "" {
+		s.FlushAll()
+		return
+	}
+	if ch, ok := s.forceWakes[target]; ok {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// FlushAll wakes every target worker immediately, interrupting backoff.
+func (s *Sender) FlushAll() {
+	for _, ch := range s.forceWakes {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
 }

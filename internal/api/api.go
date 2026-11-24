@@ -15,12 +15,14 @@ import (
 	"stadvdb-mco2/internal/config"
 	"stadvdb-mco2/internal/eventlog"
 	"stadvdb-mco2/internal/peer"
+	"stadvdb-mco2/internal/recovery"
 	"stadvdb-mco2/internal/replication"
 	"stadvdb-mco2/internal/status"
 	"stadvdb-mco2/internal/web"
 )
 
 type Server struct {
+	ctx    context.Context
 	cfg    config.Config
 	db     *sql.DB
 	tmpl   *template.Template
@@ -37,9 +39,23 @@ const logPanelSize = 50
 func New(cfg config.Config, d *sql.DB, tmpl *template.Template, events *eventlog.Log) *Server {
 	recvr := &replication.Receiver{DB: d, Role: cfg.Role, Events: events}
 	return &Server{
-		cfg: cfg, db: d, tmpl: tmpl, recvr: recvr, events: events,
-		store: txnStore{db: d}, lister: dbLister{db: d}, peers: peer.NewClient(cfg),
+		ctx:    context.Background(),
+		cfg:    cfg,
+		db:     d,
+		tmpl:   tmpl,
+		recvr:  recvr,
+		events: events,
+		store:  txnStore{db: d},
+		lister: dbLister{db: d},
+		peers:  peer.NewClient(cfg),
 	}
+}
+
+func (s *Server) WithContext(ctx context.Context) *Server {
+	if ctx != nil {
+		s.ctx = ctx
+	}
+	return s
 }
 
 // Down reports whether the node is in simulated-crash mode.
@@ -51,6 +67,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(web.Static())))
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /api/status", s.apiStatus)
+	mux.HandleFunc("GET /api/verify", s.apiVerify)
 	mux.HandleFunc("GET /fragments/status", s.statusFragment)
 	mux.HandleFunc("GET /fragments/log", s.logFragment)
 	mux.HandleFunc("GET /fragments/trips", s.tripsFragment)
@@ -59,11 +76,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /admin/cluster/{role}/{action}", s.adminCluster)
 	mux.HandleFunc("GET /internal/events", s.internalEvents)
 	mux.HandleFunc("GET /internal/trips/{id}", s.internalTrip)
+	mux.HandleFunc("GET /internal/state", s.internalState)
+	mux.HandleFunc("POST /internal/flush", s.internalFlush)
 	mux.HandleFunc("GET /cluster", s.cluster)
 	mux.HandleFunc("POST /admin/run-case/{id}", s.runCase)
 	mux.HandleFunc("POST /admin/down", s.adminSetDown(true))
 	mux.HandleFunc("POST /admin/up", s.adminSetDown(false))
-
 	mux.HandleFunc("POST /api/trips", s.tripInsert)
 	mux.HandleFunc("POST /api/trips/{id}/read", s.tripRead)
 	mux.HandleFunc("POST /api/trips/{id}/update", s.tripUpdate)
@@ -136,12 +154,34 @@ func (s *Server) apiStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.status(r.Context()))
 }
 
+func (s *Server) apiVerify(w http.ResponseWriter, r *http.Request) {
+	report := recovery.Verify(r.Context(), peer.NewClient(s.cfg))
+	code := http.StatusOK
+	if !report.Converged {
+		code = http.StatusConflict
+	}
+	writeJSON(w, code, report)
+}
+
+func (s *Server) internalState(w http.ResponseWriter, r *http.Request) {
+	state, err := recovery.InspectState(r.Context(), s.db, s.cfg.Role)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, state)
+}
+
+func (s *Server) internalFlush(w http.ResponseWriter, r *http.Request) {
+	target := r.URL.Query().Get("target")
+	replication.FlushTarget(target)
+	writeJSON(w, http.StatusOK, map[string]any{"flushed": true, "target": target})
+}
+
 func (s *Server) statusFragment(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "status", s.status(r.Context()))
 }
 
-// logFragment is the auto-refreshing log panel.
-// TODO: show the most recent replication_log entries and recovery events of this node.
 func (s *Server) logFragment(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "log", s.events.Recent(logPanelSize))
 }
@@ -155,15 +195,12 @@ func downMessage(down bool) string {
 
 // adminSetDown flips the simulated crash flag. htmx callers get the refreshed
 // status fragment, other callers get JSON.
-//
-// TODO: on recover (down=false) also start the recovery procedure
-// (internal/recovery.Recover).
 func (s *Server) adminSetDown(down bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		s.down.Store(down)
 		s.events.Add(eventlog.KindNode, downMessage(down))
 		if !down {
-			replication.Notify()
+			go s.runRecovery()
 		}
 		if r.Header.Get("HX-Request") != "" {
 			s.render(w, "status", s.status(r.Context()))
@@ -171,6 +208,16 @@ func (s *Server) adminSetDown(down bool) http.HandlerFunc {
 		}
 		writeJSON(w, http.StatusOK, map[string]bool{"down": down})
 	}
+}
+
+func (s *Server) runRecovery() {
+	base := s.ctx
+	if base == nil {
+		base = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(base, 30*time.Second)
+	defer cancel()
+	_, _ = recovery.Recover(ctx, s.cfg, s.db, peer.NewClient(s.cfg), s.events)
 }
 
 func (s *Server) render(w http.ResponseWriter, name string, data any) {

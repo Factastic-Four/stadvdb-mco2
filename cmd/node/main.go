@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"log"
+	"net"
 	"net/http"
 	"os/signal"
 	"syscall"
@@ -15,6 +16,7 @@ import (
 	"stadvdb-mco2/internal/db"
 	"stadvdb-mco2/internal/eventlog"
 	"stadvdb-mco2/internal/peer"
+	"stadvdb-mco2/internal/recovery"
 	"stadvdb-mco2/internal/replication"
 	"stadvdb-mco2/internal/web"
 	"stadvdb-mco2/migrations"
@@ -47,21 +49,32 @@ func main() {
 		log.Fatal(err)
 	}
 
-	apiSrv := api.New(cfg, database, tmpl, events)
-	sender := replication.NewSender(cfg, database, peer.NewClient(cfg), apiSrv.Down, events)
+	peerClient := peer.NewClient(cfg)
+	apiSrv := api.New(cfg, database, tmpl, events).WithContext(ctx)
+	sender := replication.NewSender(cfg, database, peerClient, apiSrv.Down, events)
 	replication.SetDefaultSender(sender)
 	go sender.Run(ctx)
 
-	srv := &http.Server{Addr: cfg.ListenAddr, Handler: apiSrv.Handler()}
+	ln, err := net.Listen("tcp", cfg.ListenAddr)
+	if err != nil {
+		log.Fatal(err)
+	}
+	srv := &http.Server{Handler: apiSrv.Handler()}
 	go func() {
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		srv.Shutdown(shutdownCtx)
 	}()
+	go func() {
+		recCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		_, _ = recovery.Recover(recCtx, cfg, database, peerClient, events)
+	}()
+
 	events.Addf(eventlog.KindNode, "node %s (%s) started, listening on %s",
 		cfg.NodeID, cfg.Role, cfg.ListenAddr)
-	if err := srv.ListenAndServe(); err != http.ErrServerClosed {
+	if err := srv.Serve(ln); err != http.ErrServerClosed {
 		log.Fatal(err)
 	}
 }

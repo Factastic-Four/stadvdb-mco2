@@ -21,7 +21,7 @@ import (
 
 const (
 	composeFile = "deploy/docker-compose.yml"
-	usage       = "usage: go run ./cmd/dev setup|nuke|stats|demo|cloudcheck [ENV_FILE]"
+	usage       = "usage: go run ./cmd/dev setup|nuke|stats|demo|verify|cloudcheck [ENV_FILE]"
 )
 
 var maxExtraArguments = map[string]int{"cloudcheck": 1}
@@ -43,11 +43,12 @@ func run(args []string) int {
 		"nuke":       func([]string) bool { return nuke() },
 		"stats":      func([]string) bool { return stats() },
 		"demo":       func([]string) bool { return demo() },
+		"verify":     func([]string) bool { return verify() },
 		"cloudcheck": cloudcheck,
 	}
 	command, found := commands[args[0]]
 	if !found {
-		fmt.Fprintf(os.Stderr, "unknown command %q (want setup, nuke, stats, demo or cloudcheck)\n",
+		fmt.Fprintf(os.Stderr, "unknown command %q (want setup, nuke, stats, demo, verify or cloudcheck)\n",
 			args[0])
 		return 2
 	}
@@ -102,7 +103,6 @@ func setup() bool {
 		fmt.Println("  ok   .env already exists")
 	}
 	env := envfile.Load(".env")
-
 	for _, step := range []struct {
 		label string
 		args  []string
@@ -116,7 +116,6 @@ func setup() bool {
 			return false
 		}
 	}
-
 	csvPath := envfile.Value(env, "SAMPLE_CSV", "data/sample.csv")
 	if _, err := os.Stat(csvPath); err != nil {
 		fmt.Printf(skipLoadSampleFormat, csvPath)
@@ -126,7 +125,6 @@ func setup() bool {
 	} else {
 		fmt.Print(output)
 	}
-
 	for _, node := range []struct{ name, url string }{
 		{"central", envfile.Value(env, "CENTRAL_URL", "")},
 		{"frag2", envfile.Value(env, "FRAG2_URL", "")},

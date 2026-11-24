@@ -70,7 +70,7 @@ func main() {
 		defer cancel()
 		srv.Shutdown(shutdownCtx)
 	}()
-	go recovery.Recover(ctx, cfg, database, peerClient, events)
+	go recovery.Recover(ctx, cfg, peerClient, events)
 
 	events.Addf(eventlog.KindNode, "node %s (%s) started, listening on %s",
 		cfg.NodeID, cfg.Role, cfg.ListenAddr)

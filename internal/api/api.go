@@ -215,7 +215,7 @@ func (s *Server) runRecovery() {
 	if base == nil {
 		base = context.Background()
 	}
-	recovery.Recover(base, s.cfg, s.db, peer.NewClient(s.cfg), s.events)
+	recovery.Recover(base, s.cfg, peer.NewClient(s.cfg), s.events)
 }
 
 func (s *Server) render(w http.ResponseWriter, name string, data any) {

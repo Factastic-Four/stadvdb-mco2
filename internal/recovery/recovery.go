@@ -15,6 +15,7 @@ import (
 	"stadvdb-mco2/internal/fragment"
 	"stadvdb-mco2/internal/peer"
 	"stadvdb-mco2/internal/replication"
+	"stadvdb-mco2/internal/txn"
 )
 
 const (
@@ -130,7 +131,7 @@ func queryFragmentSummary(
 
 // queryChangedRows returns up to maxChangedRows+1 rows so the caller can tell truncation.
 func queryChangedRows(ctx context.Context, database *sql.DB) ([]TripVersion, error) {
-	rows, err := database.QueryContext(ctx, changedRowsQuery, config.TripIDRangeSize, maxChangedRows+1)
+	rows, err := database.QueryContext(ctx, changedRowsQuery, txn.TripIDRangeSize, maxChangedRows+1)
 	if err != nil {
 		return nil, err
 	}
@@ -153,16 +154,16 @@ func queryChangedRows(ctx context.Context, database *sql.DB) ([]TripVersion, err
 // own outbox, waits for reachable outboxes to empty, and verifies convergence.
 // It gives up after overallTimeout.
 func Recover(
-	ctx context.Context, cfg config.Config, database *sql.DB, peers *peer.Client,
-	events *eventlog.Log,
+	ctx context.Context, cfg config.Config, peers *peer.Client, events *eventlog.Log,
 ) VerifyReport {
 	ctx, cancel := context.WithTimeout(ctx, overallTimeout)
 	defer cancel()
+
 	if peers == nil {
 		peers = peer.NewClient(cfg)
 	}
-	logEvent(events, "recovery started for %s", cfg.Role)
 
+	logEvent(events, "recovery started for %s", cfg.Role)
 	askPeersToFlush(ctx, cfg.Role, peers, events)
 	replication.FlushAll()
 
@@ -171,10 +172,13 @@ func Recover(
 		logEvent(events, "recovery complete and verified: central=%d frag2=%d frag3=%d",
 			report.RowCounts[config.RoleCentral], report.RowCounts[config.RoleFrag2],
 			report.RowCounts[config.RoleFrag3])
+
 		return report
 	}
+
 	logEvent(events, "recovery finished (mismatches=%d, unavailable=%d): %v %v",
 		len(report.Mismatches), len(report.Unavailable), report.Mismatches, report.Unavailable)
+
 	return report
 }
 
@@ -185,6 +189,7 @@ func askPeersToFlush(ctx context.Context, selfRole string, peers *peer.Client, e
 			logEvent(events, "peer %s unreachable during recovery: %v", peerRole, err)
 			continue
 		}
+
 		logEvent(events, "asked %s to flush missed changes", peerRole)
 	}
 }
@@ -205,12 +210,14 @@ func waitAndVerify(ctx context.Context, selfRole string, peers *peer.Client) Ver
 	for {
 		report := Verify(ctx, peers)
 		cleanChecks = nextCleanChecks(cleanChecks, report.Converged)
+
 		if cleanChecks >= requiredCleanChecks || time.Now().After(deadline) {
 			return report
 		}
 		if selfRole != config.RoleCentral && centralUnavailable(report) {
 			return report
 		}
+
 		select {
 		case <-ctx.Done():
 			return report

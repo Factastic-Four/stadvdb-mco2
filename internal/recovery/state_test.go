@@ -11,6 +11,7 @@ import (
 	"stadvdb-mco2/internal/config"
 	"stadvdb-mco2/internal/fragment"
 	"stadvdb-mco2/internal/testdb"
+	"stadvdb-mco2/internal/txn"
 )
 
 const stateTestTimeout = 30 * time.Second
@@ -99,7 +100,7 @@ func TestGivenChangedAndUntouchedTrips_WhenInspecting_ThenOnlyChangedDeletedOrGe
 	insertTrip(t, database, 1, 3, 1, 0, 10)
 	insertTrip(t, database, 2, 3, 2, 0, 10)
 	insertTrip(t, database, 3, 3, 1, 1, 10)
-	insertTrip(t, database, config.TripIDRangeSize, 3, 1, 0, 10)
+	insertTrip(t, database, txn.TripIDRangeSize, 3, 1, 0, 10)
 
 	state := inspect(t, database)
 
@@ -107,7 +108,7 @@ func TestGivenChangedAndUntouchedTrips_WhenInspecting_ThenOnlyChangedDeletedOrGe
 	for _, changed := range state.ChangedRows {
 		listed = append(listed, changed.TripID)
 	}
-	if want := []int64{2, 3, config.TripIDRangeSize}; fmt.Sprint(listed) != fmt.Sprint(want) {
+	if want := []int64{2, 3, txn.TripIDRangeSize}; fmt.Sprint(listed) != fmt.Sprint(want) {
 		t.Errorf("listed %v, want %v in trip_id order", listed, want)
 	}
 }

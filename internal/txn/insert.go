@@ -75,18 +75,23 @@ func insertBody(ctx context.Context, tx *sql.Tx, opts Options, trip Trip) (Trip,
 	return trip, nil
 }
 
+// TripIDRangeSize is how many IDs each node owns. Central starts at 1 times this,
+// Node 2 at 2 times and Node 3 at 3 times (ALGORITHMS A.1 rule 4). Loaded dataset IDs
+// stay below it.
+const TripIDRangeSize int64 = 1_000_000_000
+
 func nodeIDRange(role string) (start, end int64, err error) {
 	switch role {
 	case config.RoleCentral:
-		start = 1 * config.TripIDRangeSize
+		start = 1 * TripIDRangeSize
 	case config.RoleFrag2:
-		start = 2 * config.TripIDRangeSize
+		start = 2 * TripIDRangeSize
 	case config.RoleFrag3:
-		start = 3 * config.TripIDRangeSize
+		start = 3 * TripIDRangeSize
 	default:
 		return 0, 0, fmt.Errorf("Unknown node role \"%q\"", role)
 	}
-	return start, start + config.TripIDRangeSize, nil
+	return start, start + TripIDRangeSize, nil
 }
 
 // Allocate next ID for a row, from the node's own range

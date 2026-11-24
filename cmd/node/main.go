@@ -31,19 +31,23 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
 	database, err := db.Open(ctx, cfg.DatabaseDSN)
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer database.Close()
+
 	if err := db.Migrate(ctx, database, migrations.Files); err != nil {
 		log.Fatal(err)
 	}
+
 	events, err := eventlog.NewLog(cfg.NodeID, eventLogSize)
 	if err != nil {
 		log.Fatal(err)
 	}
 	eventlog.SetDefault(events)
+
 	tmpl, err := web.Templates()
 	if err != nil {
 		log.Fatal(err)
@@ -55,7 +59,7 @@ func main() {
 	replication.SetDefaultSender(sender)
 	go sender.Run(ctx)
 
-	ln, err := net.Listen("tcp", cfg.ListenAddr)
+	listener, err := net.Listen("tcp", cfg.ListenAddr)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -66,15 +70,11 @@ func main() {
 		defer cancel()
 		srv.Shutdown(shutdownCtx)
 	}()
-	go func() {
-		recCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		defer cancel()
-		_, _ = recovery.Recover(recCtx, cfg, database, peerClient, events)
-	}()
+	go recovery.Recover(ctx, cfg, database, peerClient, events)
 
 	events.Addf(eventlog.KindNode, "node %s (%s) started, listening on %s",
 		cfg.NodeID, cfg.Role, cfg.ListenAddr)
-	if err := srv.Serve(ln); err != http.ErrServerClosed {
+	if err := srv.Serve(listener); err != http.ErrServerClosed {
 		log.Fatal(err)
 	}
 }

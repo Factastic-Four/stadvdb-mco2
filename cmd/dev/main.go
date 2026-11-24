@@ -103,6 +103,7 @@ func setup() bool {
 		fmt.Println("  ok   .env already exists")
 	}
 	env := envfile.Load(".env")
+
 	for _, step := range []struct {
 		label string
 		args  []string
@@ -116,6 +117,7 @@ func setup() bool {
 			return false
 		}
 	}
+
 	csvPath := envfile.Value(env, "SAMPLE_CSV", "data/sample.csv")
 	if _, err := os.Stat(csvPath); err != nil {
 		fmt.Printf(skipLoadSampleFormat, csvPath)
@@ -125,6 +127,7 @@ func setup() bool {
 	} else {
 		fmt.Print(output)
 	}
+
 	for _, node := range []struct{ name, url string }{
 		{"central", envfile.Value(env, "CENTRAL_URL", "")},
 		{"frag2", envfile.Value(env, "FRAG2_URL", "")},

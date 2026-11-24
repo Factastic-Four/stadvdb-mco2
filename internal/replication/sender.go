@@ -18,6 +18,7 @@ const (
 	initialBackoff      = 1 * time.Second
 	maxBackoff          = 10 * time.Second
 	senderBatchSize     = 100
+	replicatePath       = "/internal/replicate"
 
 	selectPendingQuery = `
 		SELECT log_id, trip_id, op, payload, target_node
@@ -46,7 +47,7 @@ type PeerPoster interface {
 // Sender delivers PENDING outbox entries per target node in log_id order.
 type Sender struct {
 	role         string
-	db           *sql.DB
+	database     *sql.DB
 	poster       PeerPoster
 	isDown       func() bool
 	events       *eventlog.Log
@@ -60,24 +61,24 @@ type Sender struct {
 
 // NewSender constructs a Sender for the given node role.
 func NewSender(
-	cfg config.Config, d *sql.DB, poster PeerPoster, isDown func() bool, events *eventlog.Log,
+	cfg config.Config, database *sql.DB, poster PeerPoster, isDown func() bool, events *eventlog.Log,
 ) *Sender {
 	if poster == nil {
 		poster = peer.NewClient(cfg)
 	}
+
 	targets := targetRolesFor(cfg.Role)
 	wakes := make(map[string]chan struct{}, len(targets))
 	forceWakes := make(map[string]chan struct{}, len(targets))
+
 	for _, target := range targets {
 		wakes[target] = make(chan struct{}, 1)
 		forceWakes[target] = make(chan struct{}, 1)
 	}
-	for _, target := range targets {
-		wakes[target] = make(chan struct{}, 1)
-	}
+
 	return &Sender{
 		role:         cfg.Role,
-		db:           d,
+		database:     database,
 		poster:       poster,
 		isDown:       isDown,
 		events:       events,
@@ -96,93 +97,131 @@ func targetRolesFor(role string) []string {
 	return []string{config.RoleCentral}
 }
 
+// WithIntervals overrides the idle poll interval and max retry backoff (primarily for tests).
+func (sender *Sender) WithIntervals(poll, backoffLimit time.Duration) *Sender {
+	if poll > 0 {
+		sender.pollInterval = poll
+	}
+	if backoffLimit > 0 {
+		sender.maxBackoff = backoffLimit
+	}
+	return sender
+}
+
 // Notify wakes all target workers to flush newly committed outbox rows.
-func (s *Sender) Notify() {
-	for _, ch := range s.wakes {
-		select {
-		case ch <- struct{}{}:
-		default:
-		}
+func (sender *Sender) Notify() {
+	wakeAll(sender.wakes)
+}
+
+// FlushAll wakes every target worker immediately, interrupting any backoff.
+func (sender *Sender) FlushAll() {
+	wakeAll(sender.forceWakes)
+}
+
+// FlushTarget wakes the worker for target immediately, interrupting backoff.
+func (sender *Sender) FlushTarget(target string) {
+	if target == "" {
+		sender.FlushAll()
+		return
+	}
+	wake(sender.forceWakes[target])
+}
+
+func wakeAll(channels map[string]chan struct{}) {
+	for _, channel := range channels {
+		wake(channel)
+	}
+}
+
+func wake(channel chan struct{}) {
+	select {
+	case channel <- struct{}{}:
+	default:
 	}
 }
 
 // Run starts one worker goroutine per target node and blocks until ctx is cancelled.
-func (s *Sender) Run(ctx context.Context) {
-	var wg sync.WaitGroup
-	for _, target := range s.targets {
-		wg.Add(1)
+func (sender *Sender) Run(ctx context.Context) {
+	var workers sync.WaitGroup
+	for _, target := range sender.targets {
+		workers.Add(1)
 		go func() {
-			defer wg.Done()
-			s.runTarget(ctx, target)
+			defer workers.Done()
+			sender.runTarget(ctx, target)
 		}()
 	}
-	wg.Wait()
+	workers.Wait()
 }
 
-func (s *Sender) runTarget(ctx context.Context, target string) {
-	ticker := time.NewTicker(s.pollInterval)
+func (sender *Sender) runTarget(ctx context.Context, target string) {
+	ticker := time.NewTicker(sender.pollInterval)
 	defer ticker.Stop()
 
-	wake := s.wakes[target]
-	forceWake := s.forceWakes[target]
+	wakeChannel := sender.wakes[target]
+	forceWakeChannel := sender.forceWakes[target]
 	backoff := time.Duration(0)
 	failing := false
 
-	for {
-		if ctx.Err() != nil {
-			return
-		}
-		if s.isDown != nil && s.isDown() {
-			backoff = 0
-			failing = false
-			if !waitIdle(ctx, ticker.C, wake, forceWake) {
+	for ctx.Err() == nil {
+		if sender.nodeIsDown() {
+			backoff, failing = 0, false
+			if !waitIdle(ctx, ticker.C, wakeChannel, forceWakeChannel) {
 				return
 			}
 			continue
 		}
 
-		err := s.flushTarget(ctx, target)
+		err := sender.flushTarget(ctx, target)
 		if err == nil {
 			if failing {
-				s.logf(eventlog.KindRepl, "replication to %s resumed", target)
-				failing = false
+				sender.logEvent(eventlog.KindRepl, "replication to %s resumed", target)
 			}
-			backoff = 0
-			if !waitIdle(ctx, ticker.C, wake, forceWake) {
+			backoff, failing = 0, false
+			if !waitIdle(ctx, ticker.C, wakeChannel, forceWakeChannel) {
 				return
 			}
 			continue
 		}
 
 		if !failing {
-			s.logf(eventlog.KindRepl, "replication to %s paused (keeping PENDING): %v", target, err)
+			sender.logEvent(eventlog.KindRepl, "replication to %s paused (keeping PENDING): %v", target, err)
 			failing = true
 		}
-		backoff = nextBackoff(backoff, s.maxBackoff)
-		if !waitBackoff(ctx, backoff, forceWake) {
+		backoff = nextBackoff(backoff, sender.maxBackoff)
+		if !waitBackoff(ctx, backoff, forceWakeChannel) {
 			return
 		}
-		select {
-		case <-wake:
-		default:
-		}
+		drain(wakeChannel)
 	}
 }
 
-func waitIdle(ctx context.Context, tick <-chan time.Time, wake, forceWake <-chan struct{}) bool {
+func (sender *Sender) nodeIsDown() bool {
+	return sender.isDown != nil && sender.isDown()
+}
+
+func drain(channel <-chan struct{}) {
+	select {
+	case <-channel:
+	default:
+	}
+}
+
+func waitIdle(
+	ctx context.Context, tick <-chan time.Time, wakeChannel, forceWakeChannel <-chan struct{},
+) bool {
 	select {
 	case <-ctx.Done():
 		return false
 	case <-tick:
 		return true
-	case <-wake:
+	case <-wakeChannel:
 		return true
-	case <-forceWake:
+	case <-forceWakeChannel:
 		return true
 	}
 }
 
-func waitBackoff(ctx context.Context, delay time.Duration, forceWake <-chan struct{}) bool {
+func waitBackoff(ctx context.Context, delay time.Duration, forceWakeChannel <-chan struct{}) bool {
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
 	select {
@@ -190,7 +229,7 @@ func waitBackoff(ctx context.Context, delay time.Duration, forceWake <-chan stru
 		return false
 	case <-timer.C:
 		return true
-	case <-forceWake:
+	case <-forceWakeChannel:
 		return true
 	}
 }
@@ -202,35 +241,34 @@ func nextBackoff(current, limit time.Duration) time.Duration {
 	return min(current*2, limit)
 }
 
-func (s *Sender) flushTarget(ctx context.Context, target string) error {
+// flushTarget delivers every PENDING entry for target in log_id order and stops
+// at the first failure, so a later entry never overtakes an earlier one.
+func (sender *Sender) flushTarget(ctx context.Context, target string) error {
 	for {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		if s.isDown != nil && s.isDown() {
-			return nil
-		}
-		entries, err := s.fetchPending(ctx, target)
-		if err != nil {
+		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if len(entries) == 0 {
+		if sender.nodeIsDown() {
 			return nil
 		}
+		entries, err := sender.fetchPending(ctx, target)
+		if err != nil || len(entries) == 0 {
+			return err
+		}
 		for _, entry := range entries {
-			if s.isDown != nil && s.isDown() {
+			if sender.nodeIsDown() {
 				return nil
 			}
-			entry.SourceNode = s.role
-			if err := s.deliverOne(ctx, entry); err != nil {
+			entry.SourceNode = sender.role
+			if err := sender.deliverOne(ctx, entry); err != nil {
 				return err
 			}
 		}
 	}
 }
 
-func (s *Sender) fetchPending(ctx context.Context, target string) ([]Entry, error) {
-	rows, err := s.db.QueryContext(ctx, selectPendingQuery, target, senderBatchSize)
+func (sender *Sender) fetchPending(ctx context.Context, target string) ([]Entry, error) {
+	rows, err := sender.database.QueryContext(ctx, selectPendingQuery, target, senderBatchSize)
 	if err != nil {
 		return nil, fmt.Errorf("query pending for %s: %w", target, err)
 	}
@@ -238,72 +276,37 @@ func (s *Sender) fetchPending(ctx context.Context, target string) ([]Entry, erro
 
 	var entries []Entry
 	for rows.Next() {
-		var e Entry
-		var payload []byte
-		if err := rows.Scan(&e.LogID, &e.TripID, &e.Op, &payload, &e.TargetNode); err != nil {
+		var entry Entry
+		if err := rows.Scan(
+			&entry.LogID, &entry.TripID, &entry.Op, &entry.Payload, &entry.TargetNode,
+		); err != nil {
 			return nil, fmt.Errorf("scan pending for %s: %w", target, err)
 		}
-		e.Payload = payload
-		entries = append(entries, e)
+		entries = append(entries, entry)
 	}
 	return entries, rows.Err()
 }
 
-func (s *Sender) deliverOne(ctx context.Context, entry Entry) error {
-	err := s.poster.Do(ctx, entry.TargetNode, http.MethodPost, "/internal/replicate", entry, nil)
+func (sender *Sender) deliverOne(ctx context.Context, entry Entry) error {
+	err := sender.poster.Do(ctx, entry.TargetNode, http.MethodPost, replicatePath, entry, nil)
 	if err != nil {
-		if _, bumpErr := s.db.ExecContext(ctx, bumpAttemptQuery, entry.LogID); bumpErr != nil {
-			return fmt.Errorf("%w (also failed to bump attempts: %v)", err, bumpErr)
-		}
-		return err
+		return sender.recordFailedAttempt(ctx, entry, err)
 	}
-	if _, err := s.db.ExecContext(ctx, markSentQuery, entry.LogID); err != nil {
+	if _, err := sender.database.ExecContext(ctx, markSentQuery, entry.LogID); err != nil {
 		return fmt.Errorf("mark log_id %d SENT: %w", entry.LogID, err)
 	}
-	s.logf(eventlog.KindRepl, "sent %s trip %d (log_id=%d) to %s",
+	sender.logEvent(eventlog.KindRepl, "sent %s trip %d (log_id=%d) to %s",
 		entry.Op, entry.TripID, entry.LogID, entry.TargetNode)
 	return nil
 }
 
-func (s *Sender) logf(kind, format string, args ...any) {
-	if s.events != nil {
-		s.events.Addf(kind, format, args...)
-		return
+func (sender *Sender) recordFailedAttempt(ctx context.Context, entry Entry, cause error) error {
+	if _, err := sender.database.ExecContext(ctx, bumpAttemptQuery, entry.LogID); err != nil {
+		return fmt.Errorf("%w (also failed to bump attempts: %v)", cause, err)
 	}
-	eventlog.Default().Addf(kind, format, args...)
+	return cause
 }
 
-// WithIntervals overrides the idle poll interval and max retry backoff (primarily for tests).
-func (s *Sender) WithIntervals(poll, maxBackoff time.Duration) *Sender {
-	if poll > 0 {
-		s.pollInterval = poll
-	}
-	if maxBackoff > 0 {
-		s.maxBackoff = maxBackoff
-	}
-	return s
-}
-
-// FlushTarget wakes the worker for target immediately, interrupting backoff.
-func (s *Sender) FlushTarget(target string) {
-	if target == "" {
-		s.FlushAll()
-		return
-	}
-	if ch, ok := s.forceWakes[target]; ok {
-		select {
-		case ch <- struct{}{}:
-		default:
-		}
-	}
-}
-
-// FlushAll wakes every target worker immediately, interrupting backoff.
-func (s *Sender) FlushAll() {
-	for _, ch := range s.forceWakes {
-		select {
-		case ch <- struct{}{}:
-		default:
-		}
-	}
+func (sender *Sender) logEvent(kind, format string, args ...any) {
+	logEvent(sender.events, kind, format, args...)
 }

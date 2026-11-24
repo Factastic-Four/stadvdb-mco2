@@ -75,20 +75,18 @@ func insertBody(ctx context.Context, tx *sql.Tx, opts Options, trip Trip) (Trip,
 	return trip, nil
 }
 
-const idRangeSize int64 = 1_000_000_000
-
 func nodeIDRange(role string) (start, end int64, err error) {
 	switch role {
 	case config.RoleCentral:
-		start = 1 * idRangeSize
+		start = 1 * config.TripIDRangeSize
 	case config.RoleFrag2:
-		start = 2 * idRangeSize
+		start = 2 * config.TripIDRangeSize
 	case config.RoleFrag3:
-		start = 3 * idRangeSize
+		start = 3 * config.TripIDRangeSize
 	default:
 		return 0, 0, fmt.Errorf("Unknown node role \"%q\"", role)
 	}
-	return start, start + idRangeSize, nil
+	return start, start + config.TripIDRangeSize, nil
 }
 
 // Allocate next ID for a row, from the node's own range

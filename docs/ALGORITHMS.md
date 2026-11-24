@@ -164,7 +164,7 @@ A node that comes back does not ask for a copy of the data. Its peers still hold
 ### B.3 Verification
 1. Wait until `pending_outbox` is 0 on every node that is up (`/api/status`) at two checks in a row.
 2. Check that Central's row count equals the row count of Node 2 plus Node 3 (`go run ./cmd/dev demo` does this).
-3. Check that the trips changed during the outage have the same version and values on Central and on their owner (A.6 step 3).
+3. Check that the trips changed during the outage have the same version and values on Central and on their owner (A.6 step 3). `go run ./cmd/dev verify` and `GET /api/verify` run steps 2 and 3, and compare version sums and a checksum.
 4. If a check fails, the senders keep running. Wait for the outboxes to empty and check again. A difference that stays is a bug.
 5. If Central does not answer, a node does not wait for it (A.8 step 3). Its PENDING rows for Central stay PENDING until Central returns. Node 2 and Node 3 never exchange rows, so there is nothing else to wait for.
 

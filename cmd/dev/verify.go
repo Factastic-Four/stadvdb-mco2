@@ -37,11 +37,11 @@ func verify() bool {
 		}
 	}
 	sort.Strings(report.Unavailable)
-	for _, u := range report.Unavailable {
-		fmt.Printf("  FAIL   unavailable: %s\n", u)
+	for _, problem := range report.Unavailable {
+		fmt.Printf("  FAIL   unavailable: %s\n", problem)
 	}
-	for _, m := range report.Mismatches {
-		fmt.Printf("  FAIL   %s\n", m)
+	for _, mismatch := range report.Mismatches {
+		fmt.Printf("  FAIL   %s\n", mismatch)
 	}
 	if !report.Converged {
 		fmt.Println("Verify FAILED")

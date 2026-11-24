@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"sync/atomic"
 	"time"
+
+	"stadvdb-mco2/internal/eventlog"
 )
 
 // Entry is one row of replication_log.
@@ -42,59 +44,72 @@ const (
 var defaultSender atomic.Pointer[Sender]
 
 // SetDefaultSender registers the node's sender so committed writes can wake it immediately.
-func SetDefaultSender(s *Sender) {
-	defaultSender.Store(s)
+func SetDefaultSender(sender *Sender) {
+	defaultSender.Store(sender)
 }
 
 // Notify wakes the default sender if one is registered. Safe to call in tests without a sender.
 func Notify() {
-	if s := defaultSender.Load(); s != nil {
-		s.Notify()
+	if sender := defaultSender.Load(); sender != nil {
+		sender.Notify()
 	}
-}
-
-// PendingCount returns how many outbox entries are still PENDING.
-func PendingCount(ctx context.Context, d *sql.DB) (int64, error) {
-	var n int64
-	err := d.QueryRowContext(ctx, pendingCountQuery).Scan(&n)
-	return n, err
-}
-
-// Enqueue writes an outbox entry using the caller's transaction, so the data
-// change and its log entry commit or roll back together.
-func Enqueue(ctx context.Context, tx *sql.Tx, e Entry) error {
-	if tx == nil {
-		return errors.New("replication enqueue: nil transaction")
-	}
-	if e.TripID <= 0 {
-		return fmt.Errorf("replication enqueue: invalid trip_id %d", e.TripID)
-	}
-	switch e.Op {
-	case "INSERT", "UPDATE", "DELETE":
-	default:
-		return fmt.Errorf("replication enqueue: invalid op %q", e.Op)
-	}
-	if e.TargetNode == "" {
-		return errors.New("replication enqueue: empty target_node")
-	}
-	var payload any
-	if len(e.Payload) > 0 {
-		payload = string(e.Payload)
-	}
-	_, err := tx.ExecContext(ctx, enqueueQuery, e.TripID, e.Op, payload, e.TargetNode)
-	return err
 }
 
 // FlushTarget wakes the default sender for a specific target role (or all targets if empty).
 func FlushTarget(target string) {
-	if s := defaultSender.Load(); s != nil {
-		s.FlushTarget(target)
+	if sender := defaultSender.Load(); sender != nil {
+		sender.FlushTarget(target)
 	}
 }
 
 // FlushAll wakes all target workers on the default sender, interrupting any backoff.
 func FlushAll() {
-	if s := defaultSender.Load(); s != nil {
-		s.FlushAll()
+	if sender := defaultSender.Load(); sender != nil {
+		sender.FlushAll()
 	}
+}
+
+// PendingCount returns how many outbox entries are still PENDING.
+func PendingCount(ctx context.Context, database *sql.DB) (int64, error) {
+	var pending int64
+	err := database.QueryRowContext(ctx, pendingCountQuery).Scan(&pending)
+	return pending, err
+}
+
+// Enqueue writes an outbox entry using the caller's transaction, so the data
+// change and its log entry commit or roll back together.
+func Enqueue(ctx context.Context, tx *sql.Tx, entry Entry) error {
+	if tx == nil {
+		return errors.New("replication enqueue: nil transaction")
+	}
+	if entry.TripID <= 0 {
+		return fmt.Errorf("replication enqueue: invalid trip_id %d", entry.TripID)
+	}
+	if !validOperation(entry.Op) {
+		return fmt.Errorf("replication enqueue: invalid op %q", entry.Op)
+	}
+	if entry.TargetNode == "" {
+		return errors.New("replication enqueue: empty target_node")
+	}
+	var payload any
+	if len(entry.Payload) > 0 {
+		payload = string(entry.Payload)
+	}
+	_, err := tx.ExecContext(ctx, enqueueQuery, entry.TripID, entry.Op, payload, entry.TargetNode)
+	return err
+}
+
+func validOperation(operation string) bool {
+	switch operation {
+	case "INSERT", "UPDATE", "DELETE":
+		return true
+	}
+	return false
+}
+
+func logEvent(events *eventlog.Log, kind, format string, args ...any) {
+	if events == nil {
+		events = eventlog.Default()
+	}
+	events.Addf(kind, format, args...)
 }

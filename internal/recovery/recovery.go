@@ -7,53 +7,62 @@ import (
 	"database/sql"
 	"fmt"
 	"net/http"
-	"sort"
-	"sync"
+	"strings"
 	"time"
 
 	"stadvdb-mco2/internal/config"
 	"stadvdb-mco2/internal/eventlog"
+	"stadvdb-mco2/internal/fragment"
 	"stadvdb-mco2/internal/peer"
 	"stadvdb-mco2/internal/replication"
-	"stadvdb-mco2/internal/status"
 )
 
 const (
+	overallTimeout       = 30 * time.Second
 	recoveryWaitTimeout  = 15 * time.Second
 	recoveryPollInterval = 250 * time.Millisecond
 	stateQueryTimeout    = 5 * time.Second
 	maxChangedRows       = 5000
+	requiredCleanChecks  = 2
+	statePath            = "/internal/state"
+	flushPath            = "/internal/flush"
 
-	summaryQuery = `
+	summaryQueryTemplate = `
 		SELECT
 			CAST(COALESCE(SUM(CASE WHEN deleted = 0 THEN 1 ELSE 0 END), 0) AS SIGNED),
 			COUNT(*),
 			CAST(COALESCE(SUM(version), 0) AS SIGNED),
 			COALESCE(BIT_XOR(CRC32(CONCAT_WS(':',
-				trip_id, taxi_type, DATE_FORMAT(pickup_datetime, '%Y-%m-%d %H:%i:%s'),
+				trip_id, taxi_type, DATE_FORMAT(pickup_datetime, '%%Y-%%m-%%d %%H:%%i:%%s'),
 				pu_location_id, fare_amount, pickup_month, version, deleted
 			))), 0)
 		FROM trips
-		WHERE pickup_month BETWEEN ? AND ?
+		WHERE pickup_month IN (%s)
 	`
 	changedRowsQuery = `
 		SELECT trip_id, version, deleted, fare_amount, pickup_month
 		FROM trips
-		WHERE version > 1 OR deleted = 1 OR trip_id >= 1000000000
+		WHERE version > 1 OR deleted = 1 OR trip_id >= ?
 		ORDER BY trip_id
 		LIMIT ?
 	`
 )
 
-// HalfSummary holds aggregate counts, version sum, and content/version checksum for a month range.
-type HalfSummary struct {
+var (
+	clusterRoles  = []string{config.RoleCentral, config.RoleFrag2, config.RoleFrag3}
+	fragmentRoles = []string{fragment.Frag2, fragment.Frag3}
+)
+
+// FragmentSummary holds row counts, the version sum and a content/version checksum
+// for the rows of one fragment's months.
+type FragmentSummary struct {
 	ActiveCount int64  `json:"active_count"`
 	TotalCount  int64  `json:"total_count"`
 	VersionSum  int64  `json:"version_sum"`
 	Checksum    uint64 `json:"checksum"`
 }
 
-// TripVersion captures the version and key state of a mutated, deleted, or newly inserted trip.
+// TripVersion captures the version and key state of a changed, deleted or newly inserted trip.
 type TripVersion struct {
 	TripID      int64   `json:"trip_id"`
 	Version     int     `json:"version"`
@@ -63,11 +72,13 @@ type TripVersion struct {
 }
 
 // NodeState is returned by GET /internal/state for cluster-wide verification.
+// ChangedRowsTruncated is true when more than maxChangedRows rows qualified, in which
+// case only the summaries are comparable.
 type NodeState struct {
-	Role        string        `json:"role"`
-	Frag2       HalfSummary   `json:"frag2"`
-	Frag3       HalfSummary   `json:"frag3"`
-	ChangedRows []TripVersion `json:"changed_rows,omitempty"`
+	Role                 string                     `json:"role"`
+	Fragments            map[string]FragmentSummary `json:"fragments"`
+	ChangedRows          []TripVersion              `json:"changed_rows,omitempty"`
+	ChangedRowsTruncated bool                       `json:"changed_rows_truncated,omitempty"`
 }
 
 // VerifyReport summarizes row count and version convergence across all three nodes.
@@ -80,124 +91,124 @@ type VerifyReport struct {
 	Unavailable   []string         `json:"unavailable,omitempty"`
 }
 
-// InspectState queries the local node's fragment summaries and changed trip versions.
-func InspectState(ctx context.Context, d *sql.DB, role string) (NodeState, error) {
+// InspectState queries the local node's per-fragment summaries and changed trip versions.
+func InspectState(ctx context.Context, database *sql.DB, role string) (NodeState, error) {
 	ctx, cancel := context.WithTimeout(ctx, stateQueryTimeout)
 	defer cancel()
 
-	frag2Sum, err := queryHalfSummary(ctx, d, 1, 6)
-	if err != nil {
-		return NodeState{}, fmt.Errorf("frag2 summary: %w", err)
+	state := NodeState{Role: role, Fragments: make(map[string]FragmentSummary, len(fragmentRoles))}
+	for _, fragmentRole := range fragmentRoles {
+		summary, err := queryFragmentSummary(ctx, database, fragmentRole)
+		if err != nil {
+			return NodeState{}, fmt.Errorf("%s summary: %w", fragmentRole, err)
+		}
+		state.Fragments[fragmentRole] = summary
 	}
-	frag3Sum, err := queryHalfSummary(ctx, d, 7, 12)
-	if err != nil {
-		return NodeState{}, fmt.Errorf("frag3 summary: %w", err)
-	}
-	changed, err := queryChangedRows(ctx, d)
+	changed, err := queryChangedRows(ctx, database)
 	if err != nil {
 		return NodeState{}, fmt.Errorf("changed rows: %w", err)
 	}
-	return NodeState{
-		Role:        role,
-		Frag2:       frag2Sum,
-		Frag3:       frag3Sum,
-		ChangedRows: changed,
-	}, nil
+	state.ChangedRowsTruncated = len(changed) > maxChangedRows
+	state.ChangedRows = changed[:min(len(changed), maxChangedRows)]
+	return state, nil
 }
 
-func queryHalfSummary(ctx context.Context, d *sql.DB, minMonth, maxMonth int) (HalfSummary, error) {
-	var s HalfSummary
-	err := d.QueryRowContext(ctx, summaryQuery, minMonth, maxMonth).Scan(
-		&s.ActiveCount, &s.TotalCount, &s.VersionSum, &s.Checksum,
-	)
-	return s, err
+func queryFragmentSummary(
+	ctx context.Context, database *sql.DB, fragmentRole string,
+) (FragmentSummary, error) {
+	months := fragment.MonthsOf(fragmentRole)
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(months)), ",")
+	arguments := make([]any, len(months))
+	for index, month := range months {
+		arguments[index] = month
+	}
+	var summary FragmentSummary
+	err := database.QueryRowContext(ctx, fmt.Sprintf(summaryQueryTemplate, placeholders), arguments...).
+		Scan(&summary.ActiveCount, &summary.TotalCount, &summary.VersionSum, &summary.Checksum)
+	return summary, err
 }
 
-func queryChangedRows(ctx context.Context, d *sql.DB) ([]TripVersion, error) {
-	rows, err := d.QueryContext(ctx, changedRowsQuery, maxChangedRows)
+// queryChangedRows returns up to maxChangedRows+1 rows so the caller can tell truncation.
+func queryChangedRows(ctx context.Context, database *sql.DB) ([]TripVersion, error) {
+	rows, err := database.QueryContext(ctx, changedRowsQuery, config.TripIDRangeSize, maxChangedRows+1)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	var out []TripVersion
+	var changed []TripVersion
 	for rows.Next() {
-		var tv TripVersion
-		if err := rows.Scan(&tv.TripID, &tv.Version, &tv.Deleted, &tv.FareAmount, &tv.PickupMonth); err != nil {
+		var trip TripVersion
+		if err := rows.Scan(
+			&trip.TripID, &trip.Version, &trip.Deleted, &trip.FareAmount, &trip.PickupMonth,
+		); err != nil {
 			return nil, err
 		}
-		out = append(out, tv)
+		changed = append(changed, trip)
 	}
-	return out, rows.Err()
+	return changed, rows.Err()
 }
 
 // Recover wakes peers to replay missed changes to this node, flushes this node's
 // own outbox, waits for reachable outboxes to empty, and verifies convergence.
+// It gives up after overallTimeout.
 func Recover(
-	ctx context.Context, cfg config.Config, d *sql.DB, peers *peer.Client, events *eventlog.Log,
-) (VerifyReport, error) {
+	ctx context.Context, cfg config.Config, database *sql.DB, peers *peer.Client,
+	events *eventlog.Log,
+) VerifyReport {
+	ctx, cancel := context.WithTimeout(ctx, overallTimeout)
+	defer cancel()
 	if peers == nil {
 		peers = peer.NewClient(cfg)
 	}
-	logEvent(events, eventlog.KindRecovery, "recovery started for %s", cfg.Role)
+	logEvent(events, "recovery started for %s", cfg.Role)
 
-	// Step 1: ask peers holding rows for us to flush immediately.
-	for _, peerRole := range peersFor(cfg.Role) {
-		path := "/internal/flush?target=" + cfg.Role
-		if err := peers.Do(ctx, peerRole, http.MethodPost, path, nil, nil); err != nil {
-			logEvent(events, eventlog.KindRecovery, "peer %s unreachable during recovery: %v", peerRole, err)
-		} else {
-			logEvent(events, eventlog.KindRecovery, "asked %s to flush missed changes", peerRole)
-		}
-	}
-
-	// Step 2: flush this node's own PENDING outbox.
+	askPeersToFlush(ctx, cfg.Role, peers, events)
 	replication.FlushAll()
 
-	// Step 3: wait until reachable outboxes are empty twice in a row (ALGORITHMS B.3).
 	report := waitAndVerify(ctx, cfg.Role, peers)
 	if report.Converged {
-		logEvent(events, eventlog.KindRecovery,
-			"recovery complete and verified: central=%d frag2=%d frag3=%d",
-			report.RowCounts[config.RoleCentral],
-			report.RowCounts[config.RoleFrag2],
-			report.RowCounts[config.RoleFrag3],
-		)
-	} else {
-		logEvent(events, eventlog.KindRecovery,
-			"recovery finished (mismatches=%d, unavailable=%d): %v %v",
-			len(report.Mismatches), len(report.Unavailable), report.Mismatches, report.Unavailable)
+		logEvent(events, "recovery complete and verified: central=%d frag2=%d frag3=%d",
+			report.RowCounts[config.RoleCentral], report.RowCounts[config.RoleFrag2],
+			report.RowCounts[config.RoleFrag3])
+		return report
 	}
-	return report, nil
+	logEvent(events, "recovery finished (mismatches=%d, unavailable=%d): %v %v",
+		len(report.Mismatches), len(report.Unavailable), report.Mismatches, report.Unavailable)
+	return report
 }
 
-func peersFor(role string) []string {
+func askPeersToFlush(ctx context.Context, selfRole string, peers *peer.Client, events *eventlog.Log) {
+	for _, peerRole := range peerRolesOf(selfRole) {
+		path := flushPath + "?target=" + selfRole
+		if err := peers.Do(ctx, peerRole, http.MethodPost, path, nil, nil); err != nil {
+			logEvent(events, "peer %s unreachable during recovery: %v", peerRole, err)
+			continue
+		}
+		logEvent(events, "asked %s to flush missed changes", peerRole)
+	}
+}
+
+func peerRolesOf(role string) []string {
 	if role == config.RoleCentral {
 		return []string{config.RoleFrag2, config.RoleFrag3}
 	}
 	return []string{config.RoleCentral}
 }
 
+// waitAndVerify polls Verify until it is converged twice in a row (ALGORITHMS B.3),
+// the deadline passes, or a fragment sees that Central is down.
 func waitAndVerify(ctx context.Context, selfRole string, peers *peer.Client) VerifyReport {
 	deadline := time.Now().Add(recoveryWaitTimeout)
-	zeroStreak := 0
+	cleanChecks := 0
 
 	for {
 		report := Verify(ctx, peers)
-		if report.Converged {
-			zeroStreak++
-			if zeroStreak >= 2 {
-				return report
-			}
-		} else {
-			zeroStreak = 0
-			// If central itself is down while a fragment recovers, don't block 15s on central.
-			if selfRole != config.RoleCentral && contains(report.Unavailable, config.RoleCentral) {
-				return report
-			}
+		cleanChecks = nextCleanChecks(cleanChecks, report.Converged)
+		if cleanChecks >= requiredCleanChecks || time.Now().After(deadline) {
+			return report
 		}
-
-		if time.Now().After(deadline) {
+		if selfRole != config.RoleCentral && centralUnavailable(report) {
 			return report
 		}
 		select {
@@ -208,182 +219,25 @@ func waitAndVerify(ctx context.Context, selfRole string, peers *peer.Client) Ver
 	}
 }
 
-// Verify checks pending outbox counts, row counts, version sums, checksums, and
-// changed trip versions across central, frag2, and frag3.
-func Verify(ctx context.Context, peers *peer.Client) VerifyReport {
-	roles := []string{config.RoleCentral, config.RoleFrag2, config.RoleFrag3}
-	report := VerifyReport{
-		RowCounts:     map[string]int64{},
-		PendingOutbox: map[string]int64{},
-		VersionSums:   map[string]int64{},
+func nextCleanChecks(current int, converged bool) int {
+	if converged {
+		return current + 1
 	}
-
-	statuses := make(map[string]status.Status, len(roles))
-	states := make(map[string]NodeState, len(roles))
-	var mu sync.Mutex
-	var wg sync.WaitGroup
-
-	for _, role := range roles {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			st, err := peers.Status(ctx, role)
-			mu.Lock()
-			if err != nil {
-				report.Unavailable = append(report.Unavailable, fmt.Sprintf("%s: %v", role, err))
-				mu.Unlock()
-				return
-			}
-			if !st.Up {
-				report.Unavailable = append(report.Unavailable, fmt.Sprintf("%s: down", role))
-				mu.Unlock()
-				return
-			}
-			if !st.DBOK {
-				report.Unavailable = append(report.Unavailable, fmt.Sprintf("%s: db error: %s", role, st.Error))
-				mu.Unlock()
-				return
-			}
-			statuses[role] = st
-			report.RowCounts[role] = st.RowCount
-			report.PendingOutbox[role] = st.PendingOutbox
-			if st.PendingOutbox > 0 {
-				report.Mismatches = append(report.Mismatches,
-					fmt.Sprintf("%s has %d pending outbox entries", role, st.PendingOutbox))
-			}
-			mu.Unlock()
-
-			var ns NodeState
-			if err := peers.Do(ctx, role, http.MethodGet, "/internal/state", nil, &ns); err != nil {
-				mu.Lock()
-				report.Unavailable = append(report.Unavailable, fmt.Sprintf("%s state: %v", role, err))
-				mu.Unlock()
-				return
-			}
-			mu.Lock()
-			states[role] = ns
-			report.VersionSums[role] = ns.Frag2.VersionSum + ns.Frag3.VersionSum
-			mu.Unlock()
-		}()
-	}
-	wg.Wait()
-
-	sort.Strings(report.Unavailable)
-
-	central, hasCentral := states[config.RoleCentral]
-	frag2, hasFrag2 := states[config.RoleFrag2]
-	frag3, hasFrag3 := states[config.RoleFrag3]
-
-	if hasCentral && hasFrag2 && hasFrag3 {
-		if statuses[config.RoleCentral].RowCount != statuses[config.RoleFrag2].RowCount+statuses[config.RoleFrag3].RowCount {
-			report.Mismatches = append(report.Mismatches, fmt.Sprintf(
-				"row count mismatch: central=%d, frag2+frag3=%d",
-				statuses[config.RoleCentral].RowCount,
-				statuses[config.RoleFrag2].RowCount+statuses[config.RoleFrag3].RowCount,
-			))
-		}
-	}
-	if hasFrag2 && (frag2.Frag3.TotalCount > 0) {
-		report.Mismatches = append(report.Mismatches,
-			fmt.Sprintf("frag2 unexpectedly holds %d rows from months 7-12", frag2.Frag3.TotalCount))
-	}
-	if hasFrag3 && (frag3.Frag2.TotalCount > 0) {
-		report.Mismatches = append(report.Mismatches,
-			fmt.Sprintf("frag3 unexpectedly holds %d rows from months 1-6", frag3.Frag2.TotalCount))
-	}
-	if hasCentral && hasFrag2 {
-		compareHalf(config.RoleFrag2, central.Frag2, frag2.Frag2, central.ChangedRows, frag2.ChangedRows, 1, 6, &report)
-	}
-	if hasCentral && hasFrag3 {
-		compareHalf(config.RoleFrag3, central.Frag3, frag3.Frag3, central.ChangedRows, frag3.ChangedRows, 7, 12, &report)
-	}
-
-	sort.Strings(report.Mismatches)
-	report.Converged = len(report.Mismatches) == 0 && len(report.Unavailable) == 0
-	return report
+	return 0
 }
 
-func compareHalf(
-	fragRole string,
-	centralSum, fragSum HalfSummary,
-	centralChanged, fragChanged []TripVersion,
-	minMonth, maxMonth int,
-	report *VerifyReport,
-) {
-	if centralSum.ActiveCount != fragSum.ActiveCount {
-		report.Mismatches = append(report.Mismatches, fmt.Sprintf(
-			"%s active row count mismatch: central=%d vs %s=%d",
-			fragRole, centralSum.ActiveCount, fragRole, fragSum.ActiveCount))
-	}
-	if centralSum.TotalCount != fragSum.TotalCount {
-		report.Mismatches = append(report.Mismatches, fmt.Sprintf(
-			"%s total row count mismatch: central=%d vs %s=%d",
-			fragRole, centralSum.TotalCount, fragRole, fragSum.TotalCount))
-	}
-	if centralSum.VersionSum != fragSum.VersionSum {
-		report.Mismatches = append(report.Mismatches, fmt.Sprintf(
-			"%s version sum mismatch: central=%d vs %s=%d",
-			fragRole, centralSum.VersionSum, fragRole, fragSum.VersionSum))
-	}
-	if centralSum.Checksum != fragSum.Checksum {
-		report.Mismatches = append(report.Mismatches, fmt.Sprintf(
-			"%s content/version checksum mismatch: central=%d vs %s=%d",
-			fragRole, centralSum.Checksum, fragRole, fragSum.Checksum))
-	}
-
-	cMap := indexByTrip(centralChanged, minMonth, maxMonth)
-	fMap := indexByTrip(fragChanged, minMonth, maxMonth)
-	seen := map[int64]bool{}
-	for id := range cMap {
-		seen[id] = true
-	}
-	for id := range fMap {
-		seen[id] = true
-	}
-	for id := range seen {
-		c, okC := cMap[id]
-		f, okF := fMap[id]
-		switch {
-		case !okC:
-			report.Mismatches = append(report.Mismatches,
-				fmt.Sprintf("trip %d: missing on central, present on %s (v%d)", id, fragRole, f.Version))
-		case !okF:
-			report.Mismatches = append(report.Mismatches,
-				fmt.Sprintf("trip %d: present on central (v%d), missing on %s", id, c.Version, fragRole))
-		case c.Version != f.Version:
-			report.Mismatches = append(report.Mismatches,
-				fmt.Sprintf("trip %d: version mismatch (central=v%d vs %s=v%d)", id, c.Version, fragRole, f.Version))
-		case c.Deleted != f.Deleted || c.FareAmount != f.FareAmount:
-			report.Mismatches = append(report.Mismatches,
-				fmt.Sprintf("trip %d: value mismatch at v%d (central deleted=%d fare=%.2f vs %s deleted=%d fare=%.2f)",
-					id, c.Version, c.Deleted, c.FareAmount, fragRole, f.Deleted, f.FareAmount))
-		}
-	}
-}
-
-func indexByTrip(rows []TripVersion, minMonth, maxMonth int) map[int64]TripVersion {
-	out := make(map[int64]TripVersion)
-	for _, r := range rows {
-		if r.PickupMonth >= minMonth && r.PickupMonth <= maxMonth {
-			out[r.TripID] = r
-		}
-	}
-	return out
-}
-
-func contains(items []string, prefix string) bool {
-	for _, item := range items {
-		if len(item) >= len(prefix) && item[:len(prefix)] == prefix {
+func centralUnavailable(report VerifyReport) bool {
+	for _, problem := range report.Unavailable {
+		if strings.HasPrefix(problem, config.RoleCentral) {
 			return true
 		}
 	}
 	return false
 }
 
-func logEvent(events *eventlog.Log, kind, format string, args ...any) {
-	if events != nil {
-		events.Addf(kind, format, args...)
-		return
+func logEvent(events *eventlog.Log, format string, args ...any) {
+	if events == nil {
+		events = eventlog.Default()
 	}
-	eventlog.Default().Addf(kind, format, args...)
+	events.Addf(eventlog.KindRecovery, format, args...)
 }

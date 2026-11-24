@@ -66,8 +66,8 @@ func TestMiddlewareAcceptsTheRightSecret(t *testing.T) {
 		}
 	}
 	rec := sendWithSecret(h, "POST", "/internal/replicate", testSecret)
-	if rec.Code != http.StatusNotImplemented {
-		t.Errorf("replicate with the right secret should reach the stub: %d", rec.Code)
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("replicate with the right secret should reach the receiver and get 400: %d", rec.Code)
 	}
 }
 
@@ -113,7 +113,7 @@ func TestNoSecretConfiguredSkipsTheCheck(t *testing.T) {
 			t.Errorf("%s with no secret configured: %d", path, rec.Code)
 		}
 	}
-	if rec := sendWithSecret(h, "POST", "/internal/replicate", ""); rec.Code != 501 {
+	if rec := sendWithSecret(h, "POST", "/internal/replicate", ""); rec.Code != http.StatusBadRequest {
 		t.Errorf("replicate with no secret configured: %d", rec.Code)
 	}
 	for _, event := range events.Recent(50) {

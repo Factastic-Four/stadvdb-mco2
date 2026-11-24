@@ -26,3 +26,16 @@ func Owner(row Row) (string, error) {
 	}
 	return "", fmt.Errorf("pickup_month %d out of range 1-12", row.PickupMonth)
 }
+
+// MonthsOf returns the pickup months stored by the fragment node role, in order.
+// It is derived from Owner, so the rule stays in this package only.
+func MonthsOf(role string) []int {
+	var months []int
+	for month := 1; month <= 12; month++ {
+		owner, err := Owner(Row{PickupMonth: month})
+		if err == nil && owner == role {
+			months = append(months, month)
+		}
+	}
+	return months
+}

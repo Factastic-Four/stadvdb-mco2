@@ -28,6 +28,11 @@ const (
 	RoleFrag3   = "frag3"
 )
 
+// TripIDRangeSize is how many IDs each node owns. Central starts at 1 times this,
+// Node 2 at 2 times and Node 3 at 3 times (ALGORITHMS A.1 rule 4). Loaded dataset IDs
+// stay below it.
+const TripIDRangeSize int64 = 1_000_000_000
+
 type Config struct {
 	Role             string // NODE_ROLE: central | frag2 | frag3
 	NodeID           string // NODE_ID: free-form label shown in the UI (defaults to Role)

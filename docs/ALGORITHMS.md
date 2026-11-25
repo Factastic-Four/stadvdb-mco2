@@ -30,10 +30,11 @@ first, then sends the change to the other side.
 4. Central is down if the connection fails before the write is sent, or Central
    answers 503. N then forwards the write to the owner of T. If the owner is
    also down, N rejects the write with 503. The answer timeout is
-   `min(peerTimeout + attempts × (hold + lockWait), requestTimeout)`.
-   `attempts` is 1 for a read or `retry=false`. Otherwise it is 2. If Central
-   times out after receiving the write, N answers 504. N does not try the
-   owner, because the write may already be committed. N does not retry.
+   `min(peerTimeout + attempts × (hold + reads × lockWait), requestTimeout)`.
+   `attempts` is 1 for a read or `retry=false`. Otherwise it is 2. `reads` is 2
+   only for a read with `reads=2`. Otherwise it is 1. If Central times out after
+   receiving the write, N answers 504. N does not try the owner, because the
+   write may already be committed. N does not retry.
 5. The node that receives the forwarded write runs it locally (A.3) and
    answers N. N answers the user.
 
@@ -150,6 +151,10 @@ Example:
 14. With `hold_ms=10000`, two attempts need 32 s. The 30 s request timeout cuts them.
 15. A retried insert can leave a gap in the trip IDs. This is harmless.
 
+**Reads**
+
+16. At RU and RC, a row deleted between the two reads gives 404 for the whole request. At RR both reads still show the row. At SER the delete waits.
+
 ## B. Recovery algorithm
 **Status: draft, needs team review.**
 
@@ -239,6 +244,7 @@ Facilities for recovery
 3. At RU the read can see an uncommitted value that is later rolled back. [dirty-read_read-uncommitted]
 4. At SER the read waits for a writer on that row. [dirty-read_serializable: 48.53 s]
 5. A soft-deleted trip is treated as not found.
+6. A read with `reads=2` reads the row twice in one transaction, with `hold_ms` between. The C2R cases use it.
 
 ### C.5 Update path
 1. Begin the transaction (C.2).

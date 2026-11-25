@@ -94,6 +94,9 @@ before the report is written.
   - With `hold_ms=10000`, two attempts need 32 s. The 30 s request timeout cuts
     them.
   - A retried insert can leave a gap in the trip IDs. This is harmless.
+  - At RU and RC, a row deleted between the two reads of `reads=2` gives 404 for
+    the whole request. At RR both reads still show the row. At SER the delete
+    waits.
   - A node accepts writes before it catches up after a restart. Such a write
     can lose to a newer change from Central. The conflict log records it only
     when the versions tie. If Central's version is higher, the node's write is

@@ -155,16 +155,27 @@ func (s *Server) forwardClient() *http.Client {
 	}}
 }
 
-// answerTimeout is how long a forwarded call may take: the peer timeout, plus the hold
-// and the lock wait for every attempt the peer may make, capped by the request timeout.
+// answerTimeout is how long a forwarded call may take: the peer timeout, plus, for every
+// attempt the peer may make, the hold and one lock wait per read, capped by the request
+// timeout. A write counts one lock wait.
 func (s *Server) answerTimeout(r *http.Request) time.Duration {
 	hold, err := parseHold(r.URL.Query().Get("hold_ms"))
 	if err != nil {
 		hold = 0
 	}
-	perAttempt := hold + s.lockWait()
+	perAttempt := hold + lockWaitsFor(r)*s.lockWait()
 
 	return min(s.peerTimeout()+attemptsFor(r)*perAttempt, s.requestTimeout())
+}
+
+// lockWaitsFor is 2 for a read that looks at the row twice, else 1.
+func lockWaitsFor(r *http.Request) time.Duration {
+	reads, err := parseReads(r.URL.Query().Get("reads"))
+	if err == nil && strings.HasSuffix(r.URL.Path, "/read") {
+		return time.Duration(reads)
+	}
+
+	return 1
 }
 
 // attemptsFor is 2 for a write that may be repeated after a deadlock, else 1.

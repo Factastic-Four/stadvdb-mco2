@@ -95,6 +95,10 @@ func TestGivenHoldAndLockWait_WhenComputingTheAnswerTimeout_ThenWritesCountTwoAt
 		{"read is never retried", "/api/trips/1/read?hold_ms=3000", 10 * time.Second},
 		{"insert with retry", "/api/trips?hold_ms=0", 12 * time.Second},
 		{"capped by the request timeout", "/api/trips/1/delete?hold_ms=10000", 30 * time.Second},
+		{"two reads count two lock waits", "/api/trips/1/read?hold_ms=3000&reads=2", 15 * time.Second},
+		{"reads=1 is a single read", "/api/trips/1/read?hold_ms=3000&reads=1", 10 * time.Second},
+		{"the longest double read still fits", "/api/trips/1/read?hold_ms=10000&reads=2", 22 * time.Second},
+		{"reads is ignored on a write", "/api/trips/1/update?hold_ms=3000&reads=2", 18 * time.Second},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {

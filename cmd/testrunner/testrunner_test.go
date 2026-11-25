@@ -33,8 +33,8 @@ func caseIDsOf(list []Case) []string {
 
 func TestGivenCases_WhenListing_ThenEveryOneIsImplementedInTheTestPlanOrder(t *testing.T) {
 	all := cases()
-	if len(all) != 25 {
-		t.Fatalf("got %d cases, want 25", len(all))
+	if len(all) != 29 {
+		t.Fatalf("got %d cases, want 29", len(all))
 	}
 	for _, current := range all {
 		if current.Run == nil {
@@ -42,14 +42,15 @@ func TestGivenCases_WhenListing_ThenEveryOneIsImplementedInTheTestPlanOrder(t *t
 		}
 	}
 	if all[0].ID != "C1-RU" || all[19].ID != "F8" || all[20].ID != "F9" ||
-		all[21].ID != "A1-RC" || all[24].ID != "A2-RR" {
+		all[21].ID != "A1-RC" || all[24].ID != "A2-RR" ||
+		all[25].ID != "C2R-RU" || all[28].ID != "C2R-SER" {
 		t.Errorf("unexpected order: %v", caseIDsOf(all))
 	}
 }
 
 func TestSelectCases(t *testing.T) {
 	all := cases()
-	if got, err := selectCases(all, ""); err != nil || len(got) != 25 {
+	if got, err := selectCases(all, ""); err != nil || len(got) != 29 {
 		t.Errorf("empty -only: %d cases, %v", len(got), err)
 	}
 	got, err := selectCases(all, " F1 , C3-SER,C1-RU,C1-RU ")
@@ -718,5 +719,80 @@ func TestGivenTheIsolationNames_WhenComparingConstants_ThenC2UsesTheSameSpelling
 	want := []string{readUncommitted, readCommitted, repeatableRead, "SERIALIZABLE"}
 	if !reflect.DeepEqual(isolationLevels, want) {
 		t.Errorf("levels %v, want %v", isolationLevels, want)
+	}
+}
+
+func repeatObserved(first, second harness.Trip, committed bool) repeatRun {
+	return repeatRun{before: oldTrip, after: newTrip, first: first, second: second, committedInBetween: committed}
+}
+
+func TestGivenTwoReads_WhenJudging_ThenRepeatableReadAndSerializableNeedThemEqual(t *testing.T) {
+	mixed := oldTrip
+	mixed.FareAmount = newTrip.FareAmount
+	cases := []struct {
+		name     string
+		level    string
+		observed repeatRun
+		wantErr  string
+	}{
+		{"RU may differ", readUncommitted, repeatObserved(oldTrip, newTrip, true), ""},
+		{"RC may differ", readCommitted, repeatObserved(oldTrip, newTrip, true), ""},
+		{"RC may also be equal", readCommitted, repeatObserved(oldTrip, oldTrip, true), ""},
+		{"RR equal", repeatableRead, repeatObserved(oldTrip, oldTrip, true), ""},
+		{"RR differ fails", repeatableRead, repeatObserved(oldTrip, newTrip, true), "not repeatable"},
+		{"SER equal while the writer waits", serializable, repeatObserved(oldTrip, oldTrip, false), ""},
+		{"SER differ fails", serializable, repeatObserved(oldTrip, newTrip, false), "not repeatable"},
+		{"RR without a commit in between proves nothing", repeatableRead, repeatObserved(oldTrip, oldTrip, false), "was not tested"},
+		{"RC without a commit in between proves nothing", readCommitted, repeatObserved(oldTrip, oldTrip, false), "was not tested"},
+		{"first read already changed", readUncommitted, repeatObserved(newTrip, newTrip, true), "first read"},
+		{"half-applied second read", readUncommitted, repeatObserved(oldTrip, mixed, true), "half-applied"},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			err := judgeRepeat(testCase.level, testCase.observed)
+			switch {
+			case testCase.wantErr == "" && err != nil:
+				t.Errorf("unexpected error: %v", err)
+			case testCase.wantErr != "" && (err == nil || !strings.Contains(err.Error(), testCase.wantErr)):
+				t.Errorf("got %v, want an error containing %q", err, testCase.wantErr)
+			}
+		})
+	}
+}
+
+func TestGivenARepeatRun_WhenNoting_ThenBothValuesAndTheWriterWaitAreRecorded(t *testing.T) {
+	recorder := newRecorder()
+	session := newSession(context.Background(), Env{}, recorder, serializable)
+	observed := repeatObserved(oldTrip, oldTrip, false)
+	observed.writerTook = 2 * time.Second
+
+	session.noteRepeat(observed)
+
+	var result Result
+	recorder.apply(&result)
+	notes := strings.Join(result.Notes, "\n")
+	for _, want := range []string{"first read: version=1 fare=10.00 location=100", "second read:", "reads are equal",
+		"the writer waited (2000 ms)", "committed between the reads: false"} {
+		if !strings.Contains(notes, want) {
+			t.Errorf("notes %q are missing %q", notes, want)
+		}
+	}
+}
+
+func TestGivenTheRepeatCase_WhenCallingTheNode_ThenItAsksForTwoReadsWithoutRetry(t *testing.T) {
+	var query url.Values
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query = r.URL.Query()
+		w.Write([]byte(`{"reads":[{"trip_id":5,"version":1},{"trip_id":5,"version":2}]}`))
+	}))
+	defer server.Close()
+
+	response := harness.NewClient("", time.Second).ReadTwice(context.Background(), server.URL, 5, "RR", 100)
+
+	if query.Get("reads") != "2" || query.Get("retry") != "false" || query.Get("hold_ms") != "100" {
+		t.Errorf("query %v", query)
+	}
+	if len(response.Body.Reads) != 2 || response.Body.Reads[1].Version != 2 {
+		t.Errorf("reads %+v, want both", response.Body.Reads)
 	}
 }

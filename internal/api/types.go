@@ -33,11 +33,12 @@ type TripJSON struct {
 }
 
 type Response struct {
-	Trip       *TripJSON `json:"trip,omitempty"`
-	Version    int       `json:"version"`
-	Node       string    `json:"node"`
-	Isolation  string    `json:"isolation"`
-	DurationMS int64     `json:"duration_ms"`
+	Trip       *TripJSON  `json:"trip,omitempty"`
+	Reads      []TripJSON `json:"reads,omitempty"`
+	Version    int        `json:"version"`
+	Node       string     `json:"node"`
+	Isolation  string     `json:"isolation"`
+	DurationMS int64      `json:"duration_ms"`
 }
 
 type ErrorResponse struct {

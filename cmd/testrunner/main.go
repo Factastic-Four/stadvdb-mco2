@@ -88,7 +88,8 @@ func cases() []Case {
 		ID: "F9", Kind: "failure", Name: "global crash: all nodes stop and restart",
 		Run: countingConflicts(globalCrashCase()),
 	})
-	return append(all, ablationCases()...)
+	all = append(all, ablationCases()...)
+	return append(all, repeatableReadCases()...)
 }
 
 func shortLevel(level string) string {

@@ -33,6 +33,10 @@ type fakeStore struct {
 	gotTrip   txn.Trip
 }
 
+func (f *fakeStore) ReadTwice(_ context.Context, opts txn.Options, id int64) ([]txn.Trip, error) {
+	return []txn.Trip{{TripID: id, FareAmount: 10, Version: 1}, {TripID: id, FareAmount: 20, Version: 2}}, nil
+}
+
 func (f *fakeStore) Read(_ context.Context, opts txn.Options, id int64) (txn.Trip, error) {
 	f.calls++
 	f.gotOpts, f.gotID = opts, id

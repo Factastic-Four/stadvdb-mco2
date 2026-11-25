@@ -29,6 +29,7 @@ var (
 	caseLevels    = []string{"RU", "RC", "RR", "SER"}
 	failureCases  = []string{"F1", "F2", "F3", "F4"}
 	ablationCases = []string{"A1-RC", "A1-RR", "A2-RC", "A2-RR"}
+	repeatCases   = []string{"C2R-RU", "C2R-RC", "C2R-RR", "C2R-SER"}
 
 	concurrencyLabels = []string{"Reads", "Read + write", "Write + write"}
 )
@@ -134,6 +135,7 @@ func caseGroups() []caseGroup {
 		caseGroup{Label: "Failures", IDs: failureCases},
 		caseGroup{Label: "Failures", IDs: caserun.DatabaseCases(), Note: "needs direct database access"},
 		caseGroup{Label: "Lock ablation", IDs: ablationCases},
+		caseGroup{Label: "Repeatable read", IDs: repeatCases},
 	)
 }
 

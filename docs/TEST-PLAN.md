@@ -23,6 +23,15 @@ Each case runs at least 3 times; testrunner logs go to `results/`.
 | C3-RR | Write + write | REPEATABLE READ | TODO | | | | |
 | C3-SER | Write + write | SERIALIZABLE | TODO | | | | |
 
+## Repeatable read cases (C.13 step 2: one reader reads twice, a writer commits in between)
+
+| ID | Scenario | Isolation level | Expected | Run 1 | Run 2 | Run 3 | Outcome |
+|---|---|---|---|---|---|---|---|
+| C2R-RU | Read twice around a write | READ UNCOMMITTED | The two reads may differ. The writer does not wait | PASS: reads differed (fare 10 then 41.5); writer did not wait | PASS: reads differed (fare 10 then 41.5); writer did not wait | PASS: reads differed (fare 10 then 41.5); writer did not wait | PASS, 3 of 3 on 2026-11-25 (flag mode) |
+| C2R-RC | Read twice around a write | READ COMMITTED | The two reads may differ. The writer does not wait | PASS: reads differed (fare 10 then 41.5); writer did not wait | PASS: reads differed (fare 10 then 41.5); writer did not wait | PASS: reads differed (fare 10 then 41.5); writer did not wait | PASS, 3 of 3 on 2026-11-25 (flag mode) |
+| C2R-RR | Read twice around a write | REPEATABLE READ | The two reads are equal although the writer commits in between | PASS: reads equal (fare 10 twice); writer committed in between without waiting | PASS: reads equal (fare 10 twice); writer committed in between without waiting | PASS: reads equal (fare 10 twice); writer committed in between without waiting | PASS, 3 of 3 on 2026-11-25 (flag mode) |
+| C2R-SER | Read twice around a write | SERIALIZABLE | The two reads are equal. The writer waits for the reader | PASS: reads equal (fare 10 twice); writer waited about 2 s | PASS: reads equal (fare 10 twice); writer waited about 2 s | PASS: reads equal (fare 10 twice); writer waited about 2 s | PASS, 3 of 3 on 2026-11-25 (flag mode) |
+
 ## Failure cases
 
 | ID | Case | Expected | Run 1 | Run 2 | Run 3 | Outcome |

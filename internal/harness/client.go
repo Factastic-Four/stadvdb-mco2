@@ -31,6 +31,7 @@ type Trip struct {
 
 type Body struct {
 	Trip       *Trip  `json:"trip"`
+	Reads      []Trip `json:"reads"`
 	Version    int    `json:"version"`
 	Node       string `json:"node"`
 	Isolation  string `json:"isolation"`
@@ -142,6 +143,17 @@ func (c *Client) Read(
 	ctx context.Context, nodeURL string, tripID int64, isolation string, holdMS int,
 ) Response {
 	return c.tripCall(ctx, nodeURL, tripID, "read", isolation, holdMS, nil)
+}
+
+// ReadTwice asks for two reads in one transaction, with the hold between them.
+func (c *Client) ReadTwice(
+	ctx context.Context, nodeURL string, tripID int64, isolation string, holdMS int,
+) Response {
+	if err := checkCall(tripID, isolation, holdMS); err != nil {
+		return Response{Error: err.Error()}
+	}
+	path := fmt.Sprintf("/api/trips/%d/read%s&reads=2", tripID, tripQuery(isolation, holdMS))
+	return c.call(ctx, nodeURL, http.MethodPost, path, nil)
 }
 
 func (c *Client) Update(

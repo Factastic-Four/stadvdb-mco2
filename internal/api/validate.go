@@ -69,6 +69,17 @@ func parseRetry(text string) (bool, error) {
 	return retry, nil
 }
 
+// parseReads is how many times a read looks at the row: 1 (default) or 2.
+func parseReads(text string) (int, error) {
+	switch text {
+	case "", "1":
+		return 1, nil
+	case "2":
+		return 2, nil
+	}
+	return 0, fmt.Errorf("reads must be 1 or 2, got %q", text)
+}
+
 func parseOptions(query url.Values, defaultIsolation string) (txn.Options, error) {
 	name := query.Get("isolation")
 	if name == "" {

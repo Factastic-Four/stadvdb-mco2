@@ -16,6 +16,7 @@ import (
 
 type Store interface {
 	Read(ctx context.Context, opts txn.Options, tripID int64) (txn.Trip, error)
+	ReadTwice(ctx context.Context, opts txn.Options, tripID int64) ([]txn.Trip, error)
 	Update(
 		ctx context.Context, opts txn.Options, tripID int64, fields txn.UpdateFields,
 	) (txn.Trip, error)
@@ -27,6 +28,10 @@ type txnStore struct{ db *sql.DB }
 
 func (s txnStore) Read(ctx context.Context, opts txn.Options, id int64) (txn.Trip, error) {
 	return txn.Read(ctx, s.db, opts, id)
+}
+
+func (s txnStore) ReadTwice(ctx context.Context, opts txn.Options, id int64) ([]txn.Trip, error) {
+	return txn.ReadTwice(ctx, s.db, opts, id)
 }
 
 func (s txnStore) Update(
@@ -76,6 +81,7 @@ type tripCall struct {
 type tripResult struct {
 	trip    *txn.Trip
 	version int
+	reads   []txn.Trip
 }
 
 type tripWork func(ctx context.Context) (tripResult, error)
@@ -113,13 +119,31 @@ func (s *Server) tripRead(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	reads, err := parseReads(r.URL.Query().Get("reads"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	if s.forward(w, r, destination{tripID: id, readOnly: true}) {
 		return
 	}
 	s.run(w, r, call, http.StatusOK, func(ctx context.Context) (tripResult, error) {
+		if reads == 2 {
+			return s.readTwice(ctx, call.opts, id)
+		}
 		trip, err := s.store.Read(ctx, call.opts, id)
 		return tripResult{trip: &trip, version: trip.Version}, err
 	})
+}
+
+// readTwice answers with both reads. trip and version carry the second one.
+func (s *Server) readTwice(ctx context.Context, opts txn.Options, id int64) (tripResult, error) {
+	reads, err := s.store.ReadTwice(ctx, opts, id)
+	if err != nil {
+		return tripResult{}, err
+	}
+	last := reads[len(reads)-1]
+	return tripResult{trip: &last, version: last.Version, reads: reads}, nil
 }
 
 func (s *Server) tripUpdate(w http.ResponseWriter, r *http.Request) {
@@ -274,6 +298,9 @@ func (s *Server) buildResponse(result tripResult, level string, elapsed time.Dur
 	if result.trip != nil {
 		trip := tripToJSON(*result.trip)
 		response.Trip = &trip
+	}
+	for _, read := range result.reads {
+		response.Reads = append(response.Reads, tripToJSON(read))
 	}
 
 	return response

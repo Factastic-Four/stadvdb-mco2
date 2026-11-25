@@ -25,12 +25,13 @@ first, then sends the change to the other side.
 2. If N holds T, N runs the write locally (A.3). An insert runs on the owner
    of its month, or on Central. For an insert, N holds T if the pickup month
    is in the range of N. Central holds every month.
-3. If N does not hold T, N forwards the write to Central with a timeout.
-4. If Central is down (the connection fails before the write is sent), N
-   forwards the write to the owner of T. If the owner is also down, N rejects
-   the write with 503. If Central times out after receiving the write, N
-   answers 504 and does not try the owner, because the write may already be
-   committed. N does not retry.
+3. If N does not hold T, N forwards the write to Central with a timeout. The
+   timeout covers the hold time and the lock wait.
+4. Central is down if the connection fails before the write is sent, or Central
+   answers 503. N then forwards the write to the owner of T. If the owner is
+   also down, N rejects the write with 503. If Central times out after receiving
+   the write, N answers 504. N does not try the owner, because the write may
+   already be committed. N does not retry.
 5. The node that receives the forwarded write runs it locally (A.3) and
    answers N. N answers the user.
 

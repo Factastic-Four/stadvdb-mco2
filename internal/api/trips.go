@@ -109,6 +109,9 @@ func (s *Server) tripRead(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if s.forward(w, r, destination{tripID: id, readOnly: true}) {
+		return
+	}
 	s.run(w, r, call, http.StatusOK, func(ctx context.Context) (tripResult, error) {
 		trip, err := s.store.Read(ctx, call.opts, id)
 		return tripResult{trip: &trip, version: trip.Version}, err
@@ -122,6 +125,9 @@ func (s *Server) tripUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	fields, ok := readUpdateFields(w, r)
 	if !ok {
+		return
+	}
+	if s.forward(w, r, destination{tripID: id}) {
 		return
 	}
 	s.run(w, r, call, http.StatusOK, func(ctx context.Context) (tripResult, error) {
@@ -139,6 +145,9 @@ func (s *Server) tripInsert(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if s.forward(w, r, destination{month: newTrip.PickupMonth}) {
+		return
+	}
 	s.run(w, r, call, http.StatusCreated, func(ctx context.Context) (tripResult, error) {
 		trip, err := s.store.Insert(ctx, call.opts, newTrip)
 		return tripResult{trip: &trip, version: trip.Version}, err
@@ -148,6 +157,9 @@ func (s *Server) tripInsert(w http.ResponseWriter, r *http.Request) {
 func (s *Server) tripDelete(w http.ResponseWriter, r *http.Request) {
 	call, id, ok := s.prepareWithID(w, r, "delete")
 	if !ok {
+		return
+	}
+	if s.forward(w, r, destination{tripID: id}) {
 		return
 	}
 	s.run(w, r, call, http.StatusOK, func(ctx context.Context) (tripResult, error) {

@@ -318,3 +318,80 @@ func TestGivenSameChangeTwice_WhenReplicated_ThenTheSecondDeliveryChangesNothing
 		t.Errorf("status %d, stored %+v, want 200, version 2 and no conflict row", secondStatus, stored)
 	}
 }
+
+func TestGivenMissingTrip_WhenDeleteReplicated_ThenRowIsInsertedSoftDeleted(t *testing.T) {
+	database := openOutboxDB(t, "repl_receiver_test")
+	tripID := receiverBaseTripID + 9
+	t.Cleanup(func() {
+		database.Exec(`DELETE FROM trips WHERE trip_id = ?`, tripID)
+		database.Exec(`DELETE FROM replication_log WHERE trip_id = ?`, tripID)
+	})
+	receiver := &Receiver{DB: database, Role: config.RoleFrag2}
+
+	status := replicate(t, receiver, "DELETE", tripPayload(tripID, 2, 15))
+
+	stored := storedTripOf(t, database, tripID)
+	if status != http.StatusOK || !stored.found || stored.deleted != 1 || stored.version != 2 {
+		t.Errorf("status %d, stored %+v, want 200 and soft-deleted row at version 2", status, stored)
+	}
+	if outboxRows := countRows(t, database, "replication_log", tripID); outboxRows != 0 {
+		t.Errorf("got %d outbox rows, want 0", outboxRows)
+	}
+}
+
+func TestGivenTieWithDifferentDeletedFlag_WhenReplicatedToFragment_ThenCentralsDeleteApplies(t *testing.T) {
+	database := openOutboxDB(t, "repl_receiver_test")
+	tripID := receiverBaseTripID + 10
+	seedLocalTrip(t, database, tripPayload(tripID, 2, 10), 0)
+
+	status := replicate(t, &Receiver{DB: database, Role: config.RoleFrag2}, "DELETE", tripPayload(tripID, 2, 10))
+
+	stored := storedTripOf(t, database, tripID)
+	if status != http.StatusOK || !stored.found || stored.deleted != 1 || stored.version != 2 ||
+		countRows(t, database, "conflict_log", tripID) != 0 {
+		t.Errorf("status %d, stored %+v, want soft delete applied with no conflict row", status, stored)
+	}
+}
+
+func TestGivenTieOnFrag3_WhenReplicatedFromCentral_ThenCentralsCopyApplies(t *testing.T) {
+	database := openOutboxDB(t, "repl_receiver_test")
+	tripID := receiverBaseTripID + 11
+	local := tripPayload(tripID, 2, 30)
+	local.PickupMonth = 9
+	seedLocalTrip(t, database, local, 0)
+
+	incoming := local
+	incoming.FareAmount = 42.5
+	status := replicate(t, &Receiver{DB: database, Role: config.RoleFrag3}, "UPDATE", incoming)
+
+	stored := storedTripOf(t, database, tripID)
+	if status != http.StatusOK || stored.fare != 42.5 || countRows(t, database, "conflict_log", tripID) != 0 {
+		t.Errorf("status %d, stored %+v, want fare 42.5 and no conflict row on frag3", status, stored)
+	}
+}
+
+func TestGivenTieWithoutSourceNode_WhenReplicatedToCentral_ThenOwnerIsLoggedAsSource(t *testing.T) {
+	database := openOutboxDB(t, "repl_receiver_test")
+	tripID := receiverBaseTripID + 12
+	seedLocalTrip(t, database, tripPayload(tripID, 2, 30), 0)
+
+	rawPayload, err := json.Marshal(tripPayload(tripID, 2, 20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawEntry, err := json.Marshal(Entry{TripID: tripID, Op: "UPDATE", Payload: rawPayload})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	recorder := httptest.NewRecorder()
+	receiver := &Receiver{DB: database, Role: config.RoleCentral}
+	receiver.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/internal/replicate", bytes.NewReader(rawEntry)))
+
+	var sourceNode, winnerNode string
+	err = database.QueryRow(`SELECT source_node, winner_node FROM conflict_log WHERE trip_id = ?`, tripID).
+		Scan(&sourceNode, &winnerNode)
+	if recorder.Code != http.StatusOK || err != nil || sourceNode != config.RoleFrag2 || winnerNode != config.RoleCentral {
+		t.Errorf("status %d, source=%q, winner=%q, err=%v", recorder.Code, sourceNode, winnerNode, err)
+	}
+}

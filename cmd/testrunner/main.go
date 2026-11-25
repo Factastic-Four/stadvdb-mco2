@@ -72,7 +72,10 @@ func cases() []Case {
 					return errNotImplemented
 				},
 			}
-			if sc.id == "C3" {
+			switch sc.id {
+			case "C1":
+				entry.Run = concurrentReadsCase(level)
+			case "C3":
 				entry.Run = writeWriteCase(level)
 			}
 			all = append(all, entry)

@@ -30,17 +30,17 @@ func caseIDsOf(list []Case) []string {
 	return ids
 }
 
-func TestOnlyC1AndC2StayUnimplemented(t *testing.T) {
+func TestGivenCases_WhenCheckingStubs_ThenOnlyC2StaysUnimplemented(t *testing.T) {
 	all := cases()
 	if len(all) != 24 {
 		t.Fatalf("got %d cases, want 24", len(all))
 	}
-	for _, c := range all {
-		if !strings.HasPrefix(c.ID, "C1-") && !strings.HasPrefix(c.ID, "C2-") {
+	for _, current := range all {
+		if !strings.HasPrefix(current.ID, "C2-") {
 			continue
 		}
-		if err := c.Run(context.Background(), Env{}, newRecorder()); !errors.Is(err, errNotImplemented) {
-			t.Errorf("%s returned %v", c.ID, err)
+		if err := current.Run(context.Background(), Env{}, newRecorder()); !errors.Is(err, errNotImplemented) {
+			t.Errorf("%s returned %v", current.ID, err)
 		}
 	}
 	if all[0].ID != "C1-RU" || all[19].ID != "F8" ||
@@ -338,7 +338,7 @@ func TestRunWritesLogJSONAndCSVForTheSelectedCases(t *testing.T) {
 	dir := t.TempDir()
 	var stdout, stderr bytes.Buffer
 	args := []string{"-central", "http://c", "-frag2", "http://2", "-frag3", "http://3",
-		"-only", "C1-RU,C2-RU", "-runs", "2", "-out", dir, "-crash-mode", "flag"}
+		"-only", "C2-RU,C2-RC", "-runs", "2", "-out", dir, "-crash-mode", "flag"}
 	if code := run(args, &stdout, &stderr); code != 0 {
 		t.Fatalf("exit code %d: %s", code, stderr.String())
 	}
@@ -392,5 +392,75 @@ func TestLogLine(t *testing.T) {
 		if !strings.Contains(line, want) {
 			t.Errorf("the log line lacks %q: %s", want, line)
 		}
+	}
+}
+
+func TestGivenReadResponses_WhenCheckingMatch_ThenOnlyMatchingRowsPass(t *testing.T) {
+	expected := harness.Trip{
+		TripID: 5, TaxiType: 1, PickupDatetime: "2025-03-10 12:00:00",
+		PULocationID: 100, FareAmount: 10, PickupMonth: 3, Version: 1,
+	}
+	matching := expected
+	stale := expected
+	stale.Version = 2
+
+	cases := []struct {
+		name      string
+		elapsed   time.Duration
+		responses []harness.Response
+		wantErr   string
+	}{
+		{
+			name:    "matching concurrent reads pass",
+			elapsed: 2 * time.Second,
+			responses: []harness.Response{
+				{StatusCode: http.StatusOK, Body: harness.Body{Trip: &matching}},
+				{StatusCode: http.StatusOK, Body: harness.Body{Trip: &matching}},
+			},
+		},
+		{
+			name:    "error response fails",
+			elapsed: time.Second,
+			responses: []harness.Response{
+				{StatusCode: http.StatusServiceUnavailable, Error: "down"},
+			},
+			wantErr: "reader 1 failed",
+		},
+		{
+			name:    "missing trip body fails",
+			elapsed: time.Second,
+			responses: []harness.Response{
+				{StatusCode: http.StatusOK},
+			},
+			wantErr: "without a trip",
+		},
+		{
+			name:    "mismatched trip fails",
+			elapsed: time.Second,
+			responses: []harness.Response{
+				{StatusCode: http.StatusOK, Body: harness.Body{Trip: &stale}},
+			},
+			wantErr: "reader 1 saw",
+		},
+		{
+			name:    "serialized reads fail",
+			elapsed: minOverlapped,
+			responses: []harness.Response{
+				{StatusCode: http.StatusOK, Body: harness.Body{Trip: &matching}},
+			},
+			wantErr: "serialized",
+		},
+	}
+
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			err := checkConcurrentReads(expected, testCase.elapsed, testCase.responses)
+			if testCase.wantErr == "" && err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if testCase.wantErr != "" && (err == nil || !strings.Contains(err.Error(), testCase.wantErr)) {
+				t.Fatalf("got %v, want error containing %q", err, testCase.wantErr)
+			}
+		})
 	}
 }

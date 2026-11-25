@@ -235,12 +235,12 @@ Facilities for recovery
 
 ### C.5 Update path
 1. Begin the transaction (C.2).
-2. Read the target trip with an exclusive row lock. A concurrent writer waits here.
+2. Read the target trip with an exclusive row lock. A concurrent writer waits here. With lock=false, a fare_delta update uses a plain read. Only the ablation uses this.
 3. If the trip does not exist or is soft-deleted, roll back at once, with no hold, and answer not found.
-4. Apply the change and increase `version` by one.
+4. Apply the change and increase `version` by one. A fare_delta is added to the fare read in step 2.
 5. Insert one outbox row for the target in the same transaction (A.3 steps 3 and 4).
-6. Hold if requested, then commit. This releases the lock.
-7. The next writer reads the row as committed by this one, so no update is lost on this node.
+6. Hold if requested, then commit. This releases the lock. A fare_delta update holds after step 2 instead, then commits without a second hold.
+7. With the lock on, the next writer reads the row as committed by this one. So no update is lost on this node.
 
 ### C.6 Insert path
 1. Begin the transaction (C.2).
@@ -295,7 +295,7 @@ Facilities for recovery
 4. For each run, record values seen, final value, version on every node, deadlocks, lock timeouts, duration and transactions committed per second.
 5. After each run, wait for the outbox to empty and check that all nodes converge.
 6. Run C3 across nodes (central and a fragment on the same trip) and record which write survives.
-7. Lock ablation, a small separate test at RC and RR only: run the write path with and without the exclusive lock, including a variant where the new value is computed by the application from an earlier read. Record whether an update is lost.
+7. Lock ablation, at RC and RR only. A1 sends two updates to different columns, with and without the lock. A2 sends two fare_delta updates. The node reads the fare, holds, then writes the sum. Record whether an update is lost.
 8. Pick the default level from the 12-combination table, weighing anomalies, conflicts and throughput.
 
 ### C.14 Open questions

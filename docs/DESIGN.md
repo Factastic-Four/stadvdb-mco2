@@ -43,8 +43,8 @@ before the report is written.
 - Main test: cases C1, C2 and C3 at 4 levels (RU, RC, RR, SER). That gives 12
   combinations, with at least 3 runs each.
 - Lock ablation: a small separate test at RC and RR only. Run the write path
-  with and without the lock. Include a variant where the application computes
-  the value from an earlier read. Record whether an update is lost.
+  with and without the lock. In one variant, the node computes the fare from
+  its own read, using fare_delta. Record whether an update is lost.
 - Choose the default level from the 12-combination results. Weigh anomalies,
   conflicts and throughput. Justify it in the report.
 - Details: ALGORITHMS.md section C (C.1, C.2, C.3 and C.13).

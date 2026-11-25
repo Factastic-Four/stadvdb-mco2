@@ -29,9 +29,11 @@ first, then sends the change to the other side.
    timeout covers the hold time and the lock wait.
 4. Central is down if the connection fails before the write is sent, or Central
    answers 503. N then forwards the write to the owner of T. If the owner is
-   also down, N rejects the write with 503. If Central times out after receiving
-   the write, N answers 504. N does not try the owner, because the write may
-   already be committed. N does not retry.
+   also down, N rejects the write with 503. The answer timeout is
+   `min(peerTimeout + attempts × (hold + lockWait), requestTimeout)`.
+   `attempts` is 1 for a read or `retry=false`. Otherwise it is 2. If Central
+   times out after receiving the write, N answers 504. N does not try the
+   owner, because the write may already be committed. N does not retry.
 5. The node that receives the forwarded write runs it locally (A.3) and
    answers N. N answers the user.
 
@@ -140,8 +142,13 @@ Example:
 
 10. The outbox grows while a node is down. We do not truncate it.
 11. We do not rebuild a node from a snapshot. Recovery replays the outbox.
-12. We tested single-node failures and a restart of all nodes. Network partitions are not covered.
+12. We tested single-node failures. The system recovered from a restart of all three nodes (test F9). In that test only the nodes stop. MySQL keeps running. We did not cover network partitions.
 13. A node accepts writes before it catches up after a restart. Such a write can lose to a newer change from Central. The conflict log records it only when the versions tie. If Central's version is higher, the node's write is skipped without a log entry (A.5 step 4).
+
+**Retries**
+
+14. With `hold_ms=10000`, two attempts need 32 s. The 30 s request timeout cuts them.
+15. A retried insert can leave a gap in the trip IDs. This is harmless.
 
 ## B. Recovery algorithm
 **Status: draft, needs team review.**
@@ -280,6 +287,7 @@ Facilities for recovery
 3. The node rolls back the failed transaction, which releases its locks.
 4. The node answers the client with a conflict status (409) carrying the error text, and logs the case, the level and the duration.
 5. The web path retries the whole transaction once on 1213 only. The test runner never retries, so it can count every conflict.
+   The testrunner sends `retry=false`, so it counts every deadlock.
 6. The receiver answers 500 on 1213 and 1205 (A.5 step 7), and the sender retries from the outbox.
 
 ### C.12 Avoiding deadlocks by design

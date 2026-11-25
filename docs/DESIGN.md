@@ -88,8 +88,12 @@ before the report is written.
     the result before retrying.
   - The outbox grows while a node is down. There is no log truncation and no
     snapshot rebuild.
-  - We tested single-node failures and a restart of all nodes. Network
-    partitions are not covered.
+  - We tested single-node failures. The system recovered from a restart of all
+    three nodes (test F9). In that test only the nodes stop. MySQL keeps
+    running. We did not cover network partitions.
+  - With `hold_ms=10000`, two attempts need 32 s. The 30 s request timeout cuts
+    them.
+  - A retried insert can leave a gap in the trip IDs. This is harmless.
   - A node accepts writes before it catches up after a restart. Such a write
     can lose to a newer change from Central. The conflict log records it only
     when the versions tie. If Central's version is higher, the node's write is

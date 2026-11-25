@@ -61,7 +61,7 @@ func cases() []Case {
 	for _, level := range isolationLevels {
 		for _, sc := range scenarios {
 			sc, level := sc, level
-			all = append(all, Case{
+			entry := Case{
 				ID: fmt.Sprintf("%s-%s", sc.id, shortLevel(level)), Kind: "concurrency",
 				Name: sc.name, Isolation: level,
 				// TODO: use internal/txn-style API calls to run the scenario at `level`
@@ -71,7 +71,11 @@ func cases() []Case {
 				Run: func(ctx context.Context, env Env, rec *Recorder) error {
 					return errNotImplemented
 				},
-			})
+			}
+			if sc.id == "C3" {
+				entry.Run = writeWriteCase(level)
+			}
+			all = append(all, entry)
 		}
 	}
 	failures := []struct{ id, name string }{
@@ -83,12 +87,7 @@ func cases() []Case {
 	for _, f := range failures {
 		all = append(all, Case{
 			ID: f.id, Kind: "failure", Name: f.name,
-			// TODO: use POST /admin/down and /admin/up plus the update API to create the
-			// failure, then check pending outbox counts and, after recovery, that all
-			// nodes converge to the same data.
-			Run: func(ctx context.Context, env Env, rec *Recorder) error {
-				return errNotImplemented
-			},
+			Run: failureCase(f.id),
 		})
 	}
 	return all

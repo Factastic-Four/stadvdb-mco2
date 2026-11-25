@@ -161,8 +161,12 @@ func TestParseOptions(t *testing.T) {
 		t.Errorf("lock=true not read: %+v, %v", opts, err)
 	}
 	opts, err = parseOptions(url.Values{}, "RC")
+	if err != nil || !opts.Lock {
+		t.Errorf("lock should default to true: %+v, %v", opts, err)
+	}
+	opts, err = parseOptions(url.Values{"lock": {"false"}}, "RC")
 	if err != nil || opts.Lock {
-		t.Errorf("lock should default to false: %+v, %v", opts, err)
+		t.Errorf("lock=false should turn the lock off: %+v, %v", opts, err)
 	}
 	if _, err = parseOptions(url.Values{"lock": {"maybe"}}, "RC"); err == nil {
 		t.Error("a bad lock value should fail")
@@ -458,6 +462,23 @@ func TestLockAndLockWaitReachTheStore(t *testing.T) {
 	rec := send(h, "POST", "/api/trips/42/update?lock=true", `{"fare_amount":1}`)
 	if rec.Code != http.StatusOK || !store.gotOpts.Lock || store.gotOpts.LockWait != 2*time.Second {
 		t.Errorf("got %d, options %+v", rec.Code, store.gotOpts)
+	}
+}
+
+func TestWritesLockByDefaultUnlessTurnedOff(t *testing.T) {
+	routes := map[string]string{
+		"/api/trips/42/update": `{"fare_amount":1}`,
+		"/api/trips/42/delete": ``,
+	}
+	for path, body := range routes {
+		for query, want := range map[string]bool{"": true, "?lock=false": false} {
+			store := &fakeStore{trip: sampleTrip()}
+			rec := send(newTripAPI(t, store, "RC"), "POST", path+query, body)
+			if rec.Code != http.StatusOK || store.gotOpts.Lock != want {
+				t.Errorf("%s%s: got %d, lock %t, want %t", path, query, rec.Code,
+					store.gotOpts.Lock, want)
+			}
+		}
 	}
 }
 

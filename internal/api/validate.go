@@ -50,7 +50,7 @@ func parseHold(text string) (time.Duration, error) {
 
 func parseLock(text string) (bool, error) {
 	if text == "" {
-		return false, nil
+		return true, nil
 	}
 	lock, err := strconv.ParseBool(text)
 	if err != nil {

@@ -25,12 +25,15 @@ func caseIDsOf(list []Case) []string {
 	return ids
 }
 
-func TestAllSixteenCasesStayUnimplemented(t *testing.T) {
+func TestOnlyC1AndC2StayUnimplemented(t *testing.T) {
 	all := cases()
 	if len(all) != 16 {
 		t.Fatalf("got %d cases, want 16", len(all))
 	}
 	for _, c := range all {
+		if !strings.HasPrefix(c.ID, "C1-") && !strings.HasPrefix(c.ID, "C2-") {
+			continue
+		}
 		if err := c.Run(context.Background(), Env{}, newRecorder()); !errors.Is(err, errNotImplemented) {
 			t.Errorf("%s returned %v", c.ID, err)
 		}
@@ -305,7 +308,7 @@ func TestRunWritesLogJSONAndCSVForTheSelectedCases(t *testing.T) {
 	dir := t.TempDir()
 	var stdout, stderr bytes.Buffer
 	args := []string{"-central", "http://c", "-frag2", "http://2", "-frag3", "http://3",
-		"-only", "C1-RU,F1", "-runs", "2", "-out", dir, "-crash-mode", "flag"}
+		"-only", "C1-RU,C2-RU", "-runs", "2", "-out", dir, "-crash-mode", "flag"}
 	if code := run(args, &stdout, &stderr); code != 0 {
 		t.Fatalf("exit code %d: %s", code, stderr.String())
 	}

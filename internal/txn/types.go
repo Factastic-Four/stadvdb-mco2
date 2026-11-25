@@ -16,6 +16,10 @@ type Options struct {
 	Lock     bool
 	LockWait time.Duration
 	Role     string
+	// RetryDeadlock repeats a write once after a deadlock. Reads are never retried.
+	RetryDeadlock bool
+	// Retries, when not nil, is increased by one for the repeated attempt.
+	Retries *int
 }
 
 type Trip struct {

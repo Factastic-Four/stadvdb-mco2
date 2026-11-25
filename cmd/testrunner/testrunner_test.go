@@ -592,3 +592,34 @@ func TestGivenTheMarkerLocation_WhenChoosingIt_ThenItIsAcceptedByTheAPIAndIsNoTa
 			globalMarkerLocation, highestTaxiZone, highestAcceptedLocation)
 	}
 }
+
+func TestGivenANodeAnsweringWithADeadlock_WhenC3AndAblationWrite_ThenTheyOptOutOfRetryAndCountIt(t *testing.T) {
+	var queries []url.Values
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		queries = append(queries, r.URL.Query())
+		w.WriteHeader(http.StatusConflict)
+		w.Write([]byte(`{"error":"deadlock: Error 1213 (40001): Deadlock found when trying to get lock"}`))
+	}))
+	defer server.Close()
+	env := Env{CentralURL: server.URL, Client: harness.NewClient("", time.Second)}
+
+	c3 := newRecorder()
+	session := newSession(context.Background(), env, c3, "SERIALIZABLE")
+	session.update(config.RoleCentral, 5, 0, firstFare)
+	ablationRecorder := newRecorder()
+	write := &ablation{
+		session: newSession(context.Background(), env, ablationRecorder, "READ COMMITTED"),
+		client:  peer.NewClient(config.Config{}),
+	}
+	write.write(5, map[string]any{"fare_delta": 1})
+
+	if len(queries) != 2 || queries[0].Get("retry") != "false" || queries[1].Get("retry") != "false" {
+		t.Fatalf("queries %v, want retry=false on both", queries)
+	}
+	var c3Result, ablationResult Result
+	c3.apply(&c3Result)
+	ablationRecorder.apply(&ablationResult)
+	if c3Result.Deadlocks != 1 || ablationResult.Deadlocks != 1 {
+		t.Errorf("counted %d and %d deadlocks, want 1 and 1", c3Result.Deadlocks, ablationResult.Deadlocks)
+	}
+}

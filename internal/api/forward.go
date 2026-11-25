@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -34,6 +35,7 @@ type destination struct {
 type peerAnswer struct {
 	status      int
 	contentType string
+	retries     string
 	body        []byte
 	sent        bool
 	err         error
@@ -107,6 +109,9 @@ func (s *Server) relay(w http.ResponseWriter, r *http.Request, body []byte, read
 			return
 		}
 		w.Header().Set("Content-Type", answer.contentType)
+		if answer.retries != "" {
+			w.Header().Set(retriesHeader, answer.retries)
+		}
 		w.WriteHeader(answer.status)
 		w.Write(answer.body)
 		return
@@ -150,13 +155,26 @@ func (s *Server) forwardClient() *http.Client {
 	}}
 }
 
+// answerTimeout is how long a forwarded call may take: the peer timeout, plus the hold
+// and the lock wait for every attempt the peer may make, capped by the request timeout.
 func (s *Server) answerTimeout(r *http.Request) time.Duration {
 	hold, err := parseHold(r.URL.Query().Get("hold_ms"))
 	if err != nil {
 		hold = 0
 	}
+	perAttempt := hold + s.lockWait()
 
-	return min(s.peerTimeout()+hold+s.lockWait(), s.requestTimeout())
+	return min(s.peerTimeout()+attemptsFor(r)*perAttempt, s.requestTimeout())
+}
+
+// attemptsFor is 2 for a write that may be repeated after a deadlock, else 1.
+func attemptsFor(r *http.Request) time.Duration {
+	retry, err := parseRetry(r.URL.Query().Get("retry"))
+	if strings.HasSuffix(r.URL.Path, "/read") || (err == nil && !retry) {
+		return 1
+	}
+
+	return 2
 }
 
 func (s *Server) lockWait() time.Duration {
@@ -191,6 +209,7 @@ func receive(response *http.Response, err error) peerAnswer {
 	return peerAnswer{
 		status:      response.StatusCode,
 		contentType: response.Header.Get("Content-Type"),
+		retries:     response.Header.Get(retriesHeader),
 		body:        body,
 		err:         err,
 	}

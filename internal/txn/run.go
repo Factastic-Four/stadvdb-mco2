@@ -44,25 +44,57 @@ func validate(opts Options, tripID int64) error {
 	return errors.Join(checkOptions(opts), checkTripID(tripID))
 }
 
+// injectFault lets tests fail an attempt after it has done all of its writes. It is nil
+// outside tests.
+var injectFault func(op string) error
+
 func run(
 	ctx context.Context, d *sql.DB, op string, opts Options, body func(tx *sql.Tx) error,
+	undo func(),
 ) error {
 	started := time.Now()
-	err := db.WithTx(ctx, d, opts.Level, func(tx *sql.Tx) error {
-		if err := setLockWait(ctx, tx, opts.LockWait); err != nil {
-			return err
+	attempts := 0
+	attempt := func() error {
+		attempts++
+		if attempts > 1 {
+			logRetry(op, opts)
 		}
-		if err := body(tx); err != nil {
-			return err
-		}
-		return hold(ctx, opts.Hold)
-	})
+		return db.WithTx(ctx, d, opts.Level, func(tx *sql.Tx) error {
+			return transact(ctx, tx, op, opts, body)
+		})
+	}
+	if op == "read" {
+		opts.RetryDeadlock = false
+	}
+	err := RetryOnDeadlock(opts, attempt, undo)
 	if err = classify(err); err != nil {
 		logFailure(op, opts, time.Since(started), err)
 	} else if op != "read" {
 		replication.Notify()
 	}
 	return err
+}
+
+func transact(
+	ctx context.Context, tx *sql.Tx, op string, opts Options, body func(tx *sql.Tx) error,
+) error {
+	if err := setLockWait(ctx, tx, opts.LockWait); err != nil {
+		return err
+	}
+	if err := body(tx); err != nil {
+		return err
+	}
+	if injectFault != nil {
+		if err := injectFault(op); err != nil {
+			return err
+		}
+	}
+	return hold(ctx, opts.Hold)
+}
+
+func logRetry(op string, opts Options) {
+	eventlog.Default().Addf(eventlog.KindLock, "%s deadlocked, retrying once isolation=%s lock=%t",
+		op, db.IsolationName(opts.Level), opts.Lock)
 }
 
 func lockWaitSeconds(wait time.Duration) int {

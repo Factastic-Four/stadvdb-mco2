@@ -94,6 +94,8 @@ func tripQuery(isolation string, holdMS int) string {
 	values := url.Values{}
 	values.Set("isolation", isolation)
 	values.Set("hold_ms", strconv.Itoa(holdMS))
+	// The test cases count every deadlock, so the node must not retry for them.
+	values.Set("retry", "false")
 	return "?" + values.Encode()
 }
 

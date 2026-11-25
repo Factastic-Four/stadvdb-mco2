@@ -53,7 +53,7 @@ func TestReadSendsTheRightRequestAndParsesTheAnswer(t *testing.T) {
 		t.Fatalf("got %+v", response)
 	}
 	if last.method != "POST" || last.path != "/api/trips/5/read" ||
-		last.query != "hold_ms=250&isolation=rc" || last.secret != testSecret {
+		last.query != "hold_ms=250&isolation=rc&retry=false" || last.secret != testSecret {
 		t.Errorf("server saw %+v", last)
 	}
 }
@@ -67,7 +67,7 @@ func TestUpdateDeleteAndInsertPaths(t *testing.T) {
 		t.Errorf("update: %+v", last)
 	}
 	client.Delete(ctx, server.URL, 8, "SER", 100)
-	if last.path != "/api/trips/8/delete" || last.query != "hold_ms=100&isolation=SER" {
+	if last.path != "/api/trips/8/delete" || last.query != "hold_ms=100&isolation=SER&retry=false" {
 		t.Errorf("delete: %+v", last)
 	}
 	client.Insert(ctx, server.URL, "RU", 0, map[string]any{"taxi_type": 2})

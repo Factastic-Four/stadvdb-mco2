@@ -109,6 +109,7 @@ func (a *ablation) write(id int64, fields map[string]any) harness.Response {
 	query.Set("isolation", a.level)
 	query.Set("hold_ms", strconv.Itoa(overlapHoldMS))
 	query.Set("lock", strconv.FormatBool(a.lock))
+	query.Set("retry", "false")
 	path := fmt.Sprintf("/api/trips/%d/update?%s", id, query.Encode())
 	var body harness.Body
 	started := time.Now()

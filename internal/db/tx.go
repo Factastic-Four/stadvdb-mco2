@@ -54,6 +54,9 @@ func IsolationName(level sql.IsolationLevel) string {
 	return "DEFAULT"
 }
 
+// ErrRollback marks an error whose transaction could not be rolled back.
+var ErrRollback = errors.New("rollback")
+
 func WithTx(
 	ctx context.Context, d *sql.DB, level sql.IsolationLevel, fn func(tx *sql.Tx) error,
 ) error {
@@ -79,7 +82,7 @@ func rollbackAfter(tx *sql.Tx, original error) error {
 	if rollbackErr == nil {
 		return original
 	}
-	return errors.Join(original, fmt.Errorf("rollback: %w", rollbackErr))
+	return errors.Join(original, fmt.Errorf("%w: %w", ErrRollback, rollbackErr))
 }
 
 func rollbackOnPanic(tx *sql.Tx) {

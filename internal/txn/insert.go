@@ -18,7 +18,9 @@ var (
 	nextIDs = map[string]int64{}
 )
 
-func insertBody(ctx context.Context, tx *sql.Tx, opts Options, trip Trip) (Trip, error) {
+func insertBody(
+	ctx context.Context, tx *sql.Tx, opts Options, trip Trip, allocatedID *int64,
+) (Trip, error) {
 	if trip.PickupMonth == 0 && !trip.PickupDatetime.IsZero() {
 		trip.PickupMonth = int(trip.PickupDatetime.Month())
 	}
@@ -37,6 +39,7 @@ func insertBody(ctx context.Context, tx *sql.Tx, opts Options, trip Trip) (Trip,
 			return Trip{}, err
 		}
 		trip.TripID = id
+		*allocatedID = id
 	}
 
 	const insertSQL = `
@@ -120,6 +123,17 @@ func allocateNextID(ctx context.Context, tx *sql.Tx, role string) (int64, error)
 
 	nextIDs[role] = next + 1
 	return next, nil
+}
+
+// releaseID takes back an ID after its insert rolled back, so the next attempt gets it
+// again. If a later ID was handed out meanwhile, the counter stays and the ID is skipped.
+func releaseID(role string, id int64) {
+	idMu.Lock()
+	defer idMu.Unlock()
+
+	if id != 0 && nextIDs[role] == id+1 {
+		nextIDs[role] = id
+	}
 }
 
 // Determine node owner of row

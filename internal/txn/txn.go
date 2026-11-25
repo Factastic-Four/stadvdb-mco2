@@ -24,7 +24,7 @@ func Read(ctx context.Context, d *sql.DB, opts Options, tripID int64) (Trip, err
 	err := run(ctx, d, "read", opts, func(tx *sql.Tx) (err error) {
 		trip, err = selectTrip(ctx, tx, tripID, false)
 		return err
-	})
+	}, nothingToUndo)
 	return trip, err
 }
 
@@ -48,7 +48,7 @@ func Update(
 	err := run(ctx, d, "update", runOpts, func(tx *sql.Tx) (err error) {
 		trip, err = updateBody(ctx, tx, opts, tripID, fields)
 		return err
-	})
+	}, nothingToUndo)
 	return trip, err
 }
 
@@ -64,7 +64,7 @@ func Delete(ctx context.Context, d *sql.DB, opts Options, tripID int64) (int, er
 	err := run(ctx, d, "delete", opts, func(tx *sql.Tx) (err error) {
 		version, err = deleteBody(ctx, tx, opts, tripID)
 		return err
-	})
+	}, nothingToUndo)
 
 	return version, err
 }
@@ -80,10 +80,11 @@ func Insert(ctx context.Context, d *sql.DB, opts Options, trip Trip) (Trip, erro
 	}
 
 	var created Trip
+	var allocatedID int64
 	err := run(ctx, d, "insert", opts, func(tx *sql.Tx) (err error) {
-		created, err = insertBody(ctx, tx, opts, trip)
+		created, err = insertBody(ctx, tx, opts, trip, &allocatedID)
 		return err
-	})
+	}, func() { releaseID(opts.Role, allocatedID) })
 
 	return created, err
 }

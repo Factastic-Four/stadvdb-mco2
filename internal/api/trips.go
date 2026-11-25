@@ -64,6 +64,9 @@ func mapError(err error) (int, string) {
 	return http.StatusInternalServerError, err.Error()
 }
 
+// retriesHeader tells the client how many times the write was repeated after a deadlock.
+const retriesHeader = "X-Deadlock-Retries"
+
 type tripCall struct {
 	name  string
 	label string
@@ -85,6 +88,7 @@ func (s *Server) prepare(w http.ResponseWriter, r *http.Request, name string) (t
 	}
 	opts.LockWait = s.cfg.LockWait
 	opts.Role = s.cfg.Role
+	opts.Retries = new(int)
 	return tripCall{name: name, label: "new", opts: opts}, true
 }
 
@@ -228,6 +232,9 @@ func (s *Server) run(
 	defer cancel()
 	started := time.Now()
 	result, err := work(ctx)
+	if call.opts.Retries != nil {
+		w.Header().Set(retriesHeader, strconv.Itoa(*call.opts.Retries))
+	}
 	elapsed := time.Since(started)
 	status, message := success, "ok"
 

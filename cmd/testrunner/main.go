@@ -83,6 +83,10 @@ func cases() []Case {
 		{"F2", "central recovers and applies missed writes"},
 		{"F3", "write to Node 2/3 fails while replicating from central"},
 		{"F4", "Node 2/3 recovers and applies missed writes"},
+		{"F5", "node stops right after a commit"},
+		{"F6", "the same change is delivered twice"},
+		{"F7", "the receiver cannot apply while a row is locked"},
+		{"F8", "central down: write forwarded to the owner"},
 	}
 	for _, f := range failures {
 		all = append(all, Case{

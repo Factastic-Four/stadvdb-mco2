@@ -64,6 +64,7 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, dest destinatio
 		return true
 	}
 	s.relay(w, r, body, dest.readOnly)
+
 	return true
 }
 
@@ -81,6 +82,7 @@ func (s *Server) holds(ctx context.Context, dest destination) (bool, error) {
 	if err := s.db.QueryRowContext(ctx, hasTripQuery, dest.tripID).Scan(&found); err != nil {
 		return false, fmt.Errorf("look up trip %d: %w", dest.tripID, err)
 	}
+
 	return found, nil
 }
 
@@ -88,6 +90,7 @@ func (s *Server) otherFragment() string {
 	if s.cfg.Role == config.RoleFrag2 {
 		return config.RoleFrag3
 	}
+
 	return config.RoleFrag2
 }
 
@@ -108,6 +111,7 @@ func (s *Server) relay(w http.ResponseWriter, r *http.Request, body []byte, read
 		w.Write(answer.body)
 		return
 	}
+
 	writeError(w, http.StatusServiceUnavailable, "central and the owner of the trip are unreachable")
 }
 
@@ -116,6 +120,7 @@ func (s *Server) askPeer(r *http.Request, role string, body []byte) peerAnswer {
 	if err != nil {
 		return peerAnswer{err: err}
 	}
+
 	ctx, cancel := context.WithTimeout(r.Context(), s.answerTimeout(r))
 	defer cancel()
 	var sent atomic.Bool
@@ -124,12 +129,15 @@ func (s *Server) askPeer(r *http.Request, role string, body []byte) peerAnswer {
 	})
 	request, err := http.NewRequestWithContext(
 		ctx, r.Method, base+r.URL.RequestURI(), bytes.NewReader(body))
+
 	if err != nil {
 		return peerAnswer{err: err}
 	}
+
 	s.setForwardHeaders(request, r)
 	answer := receive(s.forwardClient().Do(request))
 	answer.sent = sent.Load()
+
 	return answer
 }
 
@@ -147,6 +155,7 @@ func (s *Server) answerTimeout(r *http.Request) time.Duration {
 	if err != nil {
 		hold = 0
 	}
+
 	return min(s.peerTimeout()+hold+s.lockWait(), s.requestTimeout())
 }
 
@@ -154,6 +163,7 @@ func (s *Server) lockWait() time.Duration {
 	if s.cfg.LockWait > 0 {
 		return s.cfg.LockWait
 	}
+
 	return config.DefaultLockWaitSeconds * time.Second
 }
 
@@ -171,11 +181,13 @@ func receive(response *http.Response, err error) peerAnswer {
 	if err != nil {
 		return peerAnswer{err: err}
 	}
+
 	defer response.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(response.Body, maxForwardedBytes))
 	if err != nil {
 		err = errors.Join(errors.New("read the peer answer"), err)
 	}
+
 	return peerAnswer{
 		status:      response.StatusCode,
 		contentType: response.Header.Get("Content-Type"),
@@ -188,6 +200,7 @@ func (s *Server) peerTimeout() time.Duration {
 	if s.cfg.PeerTimeout > 0 {
 		return s.cfg.PeerTimeout
 	}
+
 	return config.DefaultPeerTimeoutMS * time.Millisecond
 }
 
@@ -197,6 +210,7 @@ func logForward(r *http.Request, role string, answer peerAnswer) {
 			r.URL.Path, role, answer.err)
 		return
 	}
+
 	eventlog.Default().Addf(eventlog.KindTxn, "forward %s to %s result=%d",
 		r.URL.Path, role, answer.status)
 }

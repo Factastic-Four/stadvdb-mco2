@@ -53,10 +53,12 @@ func parseEventLimit(text string) (int, error) {
 	if text == "" {
 		return defaultEventLimit, nil
 	}
+
 	limit, err := strconv.Atoi(text)
 	if err != nil || limit < 1 || limit > maxEventLimit {
 		return 0, fmt.Errorf("limit must be an integer from 1 to %d, got %q", maxEventLimit, text)
 	}
+
 	return limit, nil
 }
 
@@ -66,6 +68,7 @@ func (s *Server) internalEvents(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+
 	writeJSON(w, http.StatusOK, s.events.Recent(limit))
 }
 
@@ -83,12 +86,14 @@ func (s *Server) internalTrip(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+
 	row, err := s.lister.GetTrip(r.Context(), tripID)
 	if err != nil {
 		status, message := mapError(err)
 		writeError(w, status, message)
 		return
 	}
+
 	trip := tripToJSON(tripFromRow(row))
 	writeJSON(w, http.StatusOK, Response{Trip: &trip, Version: row.Version, Node: s.cfg.NodeID})
 }
@@ -99,6 +104,7 @@ func isClusterRole(role string) bool {
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -110,6 +116,7 @@ func (s *Server) clusterView(ctx context.Context, notice string) clusterView {
 	if s.Down() {
 		return clusterView{Down: true}
 	}
+
 	return clusterView{Notice: notice, Nodes: s.collectCluster(ctx)}
 }
 
@@ -128,6 +135,7 @@ func (s *Server) collectCluster(ctx context.Context) []clusterNode {
 		}()
 	}
 	group.Wait()
+
 	return nodes
 }
 
@@ -136,6 +144,7 @@ func (s *Server) askNode(ctx context.Context, role string) clusterNode {
 	if err != nil {
 		return clusterNode{Role: role, Problem: err.Error()}
 	}
+
 	return clusterNode{Role: role, Reachable: true, Status: result}
 }
 
@@ -149,12 +158,14 @@ func (s *Server) adminCluster(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "this node is in simulated crash")
 		return
 	}
+
 	notice := ""
 	if err := s.peers.SetDown(r.Context(), role, action == "down"); err != nil {
 		notice = err.Error()
 	} else {
 		s.events.Addf(eventlog.KindNode, "asked %s to go %s", role, strings.ToUpper(action))
 	}
+
 	s.render(w, "cluster", s.clusterView(r.Context(), notice))
 }
 
@@ -163,6 +174,7 @@ func (s *Server) clusterLogFragment(w http.ResponseWriter, r *http.Request) {
 		s.render(w, "cluster-log", clusterLogView{Down: true})
 		return
 	}
+
 	events, problems := s.collectEvents(r.Context())
 	s.render(w, "cluster-log", clusterLogView{Events: events, Problems: problems})
 }
@@ -182,6 +194,7 @@ func (s *Server) collectEvents(ctx context.Context) ([]eventlog.Event, []string)
 			}
 		}()
 	}
+
 	group.Wait()
 	return mergeEvents(perNode, clusterLogSize), nonEmpty(problems)
 }
@@ -207,6 +220,7 @@ func nonEmpty(items []string) []string {
 			kept = append(kept, item)
 		}
 	}
+
 	return kept
 }
 
@@ -247,6 +261,7 @@ func (s *Server) conflictsView(ctx context.Context) conflictsView {
 	if s.cfg.Role != config.RoleCentral {
 		return conflictsView{}
 	}
+
 	view := conflictsView{OnCentral: true}
 	rows, err := s.lister.ListConflicts(ctx, conflictLimit)
 	if err != nil {
@@ -254,9 +269,11 @@ func (s *Server) conflictsView(ctx context.Context) conflictsView {
 		view.Message = "could not read the conflict log from the database"
 		return view
 	}
+
 	for _, row := range rows {
 		view.Rows = append(view.Rows, toConflictView(row))
 	}
+
 	return view
 }
 

@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -55,11 +56,14 @@ func (s *Server) WithContext(ctx context.Context) *Server {
 	if ctx != nil {
 		s.ctx = ctx
 	}
+
 	return s
 }
 
 // Down reports whether the node is in simulated-crash mode.
-func (s *Server) Down() bool { return s.down.Load() }
+func (s *Server) Down() bool {
+	return s.down.Load()
+}
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -98,19 +102,41 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) simulatedCrash(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.Down() && !crashExempt(r.URL.Path) {
-			writeJSON(w, http.StatusServiceUnavailable,
-				map[string]string{"error": "node is down (simulated crash)"})
+			writeJSON(
+				w,
+				http.StatusServiceUnavailable,
+				map[string]string{
+					"error": "node is down (simulated crash)",
+				},
+			)
+
 			return
 		}
+
 		next.ServeHTTP(w, r)
 	})
 }
 
+var (
+	exemptPaths = []string{
+		"/",
+		"/cluster",
+		"/healthz",
+		"/internal/events",
+		"/api/status",
+	}
+	exemptPrefixes = []string{
+		"/admin/",
+		"/static/",
+		"/fragments/",
+	}
+)
+
 func crashExempt(path string) bool {
-	return path == "/" || path == "/cluster" || path == "/healthz" ||
-		path == "/internal/events" || path == "/api/status" ||
-		strings.HasPrefix(path, "/admin/") || strings.HasPrefix(path, "/static/") ||
-		strings.HasPrefix(path, "/fragments/")
+	return slices.Contains(exemptPaths, path) ||
+		slices.ContainsFunc(exemptPrefixes, func(prefix string) bool {
+			return strings.HasPrefix(path, prefix)
+		})
 }
 
 func (s *Server) status(ctx context.Context) status.Status {
@@ -118,9 +144,11 @@ func (s *Server) status(ctx context.Context) status.Status {
 		Role: s.cfg.Role, NodeID: s.cfg.NodeID, Up: !s.Down(),
 		DefaultIsolation: s.cfg.DefaultIsolation,
 	}
+
 	if !st.Up {
 		return st // while "crashed" we do not touch the database
 	}
+
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	// COUNT(*) is a full index scan; fine for a few hundred thousand rows.
@@ -128,13 +156,16 @@ func (s *Server) status(ctx context.Context) status.Status {
 		st.Error = err.Error()
 		return st
 	}
+
 	pending, err := replication.PendingCount(ctx, s.db)
 	if err != nil {
 		st.Error = err.Error()
 		return st
 	}
+
 	st.PendingOutbox = pending
 	st.DBOK = true
+
 	return st
 }
 
@@ -161,6 +192,7 @@ func (s *Server) apiVerify(w http.ResponseWriter, r *http.Request) {
 	if !report.Converged {
 		code = http.StatusConflict
 	}
+
 	writeJSON(w, code, report)
 }
 
@@ -170,6 +202,7 @@ func (s *Server) internalState(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+
 	writeJSON(w, http.StatusOK, state)
 }
 
@@ -191,6 +224,7 @@ func downMessage(down bool) string {
 	if down {
 		return "node is DOWN (simulated crash)"
 	}
+
 	return "node is UP again"
 }
 
@@ -200,6 +234,7 @@ func (s *Server) adminSetDown(down bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		s.down.Store(down)
 		s.events.Add(eventlog.KindNode, downMessage(down))
+
 		if !down {
 			go s.runRecovery()
 		}
@@ -207,6 +242,7 @@ func (s *Server) adminSetDown(down bool) http.HandlerFunc {
 			s.render(w, "status", s.status(r.Context()))
 			return
 		}
+
 		writeJSON(w, http.StatusOK, map[string]bool{"down": down})
 	}
 }
@@ -216,6 +252,7 @@ func (s *Server) runRecovery() {
 	if base == nil {
 		base = context.Background()
 	}
+
 	recovery.Recover(base, s.cfg, peer.NewClient(s.cfg), s.events)
 }
 

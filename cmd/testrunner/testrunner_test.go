@@ -32,8 +32,8 @@ func caseIDsOf(list []Case) []string {
 
 func TestOnlyC1AndC2StayUnimplemented(t *testing.T) {
 	all := cases()
-	if len(all) != 20 {
-		t.Fatalf("got %d cases, want 20", len(all))
+	if len(all) != 24 {
+		t.Fatalf("got %d cases, want 24", len(all))
 	}
 	for _, c := range all {
 		if !strings.HasPrefix(c.ID, "C1-") && !strings.HasPrefix(c.ID, "C2-") {
@@ -43,15 +43,15 @@ func TestOnlyC1AndC2StayUnimplemented(t *testing.T) {
 			t.Errorf("%s returned %v", c.ID, err)
 		}
 	}
-	if all[0].ID != "C1-RU" || all[15].ID != "F4" ||
-		all[16].ID != "A1-RC" || all[19].ID != "A2-RR" {
+	if all[0].ID != "C1-RU" || all[19].ID != "F8" ||
+		all[20].ID != "A1-RC" || all[23].ID != "A2-RR" {
 		t.Errorf("unexpected order: %v", caseIDsOf(all))
 	}
 }
 
 func TestSelectCases(t *testing.T) {
 	all := cases()
-	if got, err := selectCases(all, ""); err != nil || len(got) != 20 {
+	if got, err := selectCases(all, ""); err != nil || len(got) != 24 {
 		t.Errorf("empty -only: %d cases, %v", len(got), err)
 	}
 	got, err := selectCases(all, " F1 , C3-SER,C1-RU,C1-RU ")

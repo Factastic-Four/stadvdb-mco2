@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"stadvdb-mco2/internal/caserun"
 	"stadvdb-mco2/internal/config"
 	"stadvdb-mco2/internal/db"
 	"stadvdb-mco2/internal/eventlog"
@@ -24,9 +25,10 @@ const (
 )
 
 var (
-	clusterRoles = []string{config.RoleCentral, config.RoleFrag2, config.RoleFrag3}
-	caseLevels   = []string{"RU", "RC", "RR", "SER"}
-	failureCases = []string{"F1", "F2", "F3", "F4"}
+	clusterRoles  = []string{config.RoleCentral, config.RoleFrag2, config.RoleFrag3}
+	caseLevels    = []string{"RU", "RC", "RR", "SER"}
+	failureCases  = []string{"F1", "F2", "F3", "F4"}
+	ablationCases = []string{"A1-RC", "A1-RR", "A2-RC", "A2-RR"}
 
 	concurrencyLabels = []string{"Reads", "Read + write", "Write + write"}
 )
@@ -114,8 +116,10 @@ type clusterView struct {
 }
 
 type caseGroup struct {
-	Label string
-	IDs   []string
+	Label   string
+	IDs     []string
+	Note    string
+	Pending bool
 }
 
 func caseGroups() []caseGroup {
@@ -125,9 +129,17 @@ func caseGroups() []caseGroup {
 		for _, level := range caseLevels {
 			ids = append(ids, fmt.Sprintf("C%d-%s", index+1, level))
 		}
-		groups = append(groups, caseGroup{Label: label, IDs: ids})
+		group := caseGroup{Label: label, IDs: ids}
+		if isPendingCase(ids[0]) {
+			group.Pending, group.Note = true, pendingCaseNote
+		}
+		groups = append(groups, group)
 	}
-	return append(groups, caseGroup{Label: "Failures", IDs: failureCases})
+	return append(groups,
+		caseGroup{Label: "Failures", IDs: failureCases},
+		caseGroup{Label: "Failures", IDs: caserun.DatabaseCases(), Note: "needs direct database access"},
+		caseGroup{Label: "Lock ablation", IDs: ablationCases},
+	)
 }
 
 func caseIDs() []string {
@@ -263,12 +275,4 @@ func readFailureMessage(err error) string {
 	}
 	log.Printf("list trips: %v", err)
 	return "could not read trips from the database"
-}
-
-func (s *Server) runCase(w http.ResponseWriter, r *http.Request) {
-	if !isCaseID(r.PathValue("id")) {
-		writeError(w, http.StatusNotFound, "unknown case id")
-		return
-	}
-	writeError(w, http.StatusNotImplemented, "not wired yet")
 }

@@ -75,10 +75,38 @@
   <h2>Run case</h2>
   {{range .CaseGroups}}
   <div class="case-row">
-    <span class="case-label">{{.Label}}</span>
-    {{range .IDs}}<button type="button" hx-post="/admin/run-case/{{.}}">{{.}}</button>{{end}}
+    <span class="case-label">{{.Label}}{{if .Note}} <small>{{.Note}}</small>{{end}}</span>
+    {{$pending := .Pending}}
+    {{range .IDs}}<button type="button" {{if $pending}}disabled title="pending #11"{{else}}hx-post="/admin/run-case/{{.}}"{{end}}>{{.}}</button>{{end}}
   </div>
   {{end}}
   <pre id="case-result" class="result">The answer of the last case appears here.</pre>
 </div>
+<div id="case-run" hx-get="/fragments/case-run" hx-trigger="load, every 1s" hx-swap="innerHTML">loading…</div>
+{{end}}
+
+{{define "case-run"}}
+{{if .Problem}}<p class="note">{{.Problem}}</p>
+{{else if not .Run.ID}}<p class="note">No case has run yet.</p>
+{{else}}
+<p><strong>{{.Run.ID}}: {{.Run.State}}</strong> (started {{.Run.Started.Format "15:04:05"}}){{if .Run.Detail}} {{.Run.Detail}}{{end}}</p>
+{{range .Problems}}<p class="note">{{.}}</p>{{end}}
+<div class="logbox">
+<table class="grid">
+  <thead><tr><th>Time</th><th>Node</th><th>Kind</th><th>Message</th></tr></thead>
+  <tbody>
+  {{range .Events}}<tr>
+    <td>{{.Time.Format "15:04:05.000"}}</td>
+    <td>{{.Node}}</td>
+    <td class="kind-{{.Kind}}">{{.Kind}}</td>
+    <td>{{.Message}}</td>
+  </tr>
+  {{else}}<tr><td colspan="4" class="empty">no node events for this run yet</td></tr>
+  {{end}}</tbody>
+</table>
+</div>
+{{if .Run.Notes}}<ul>{{range .Run.Notes}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{if .Run.Output}}<pre class="result">{{range .Run.Output}}{{.}}
+{{end}}</pre>{{end}}
+{{end}}
 {{end}}

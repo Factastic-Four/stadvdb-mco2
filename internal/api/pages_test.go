@@ -321,8 +321,8 @@ func TestCaseIDsMatchTheTestPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	ids := caseIDs()
-	if len(ids) != 16 {
-		t.Fatalf("got %d case ids, want 16", len(ids))
+	if len(ids) != 25 {
+		t.Fatalf("got %d case ids, want 25", len(ids))
 	}
 	for _, id := range ids {
 		if !strings.Contains(string(plan), "| "+id+" |") {
@@ -331,26 +331,21 @@ func TestCaseIDsMatchTheTestPlan(t *testing.T) {
 	}
 }
 
-func TestRunCaseIsNotWiredYet(t *testing.T) {
-	s := newPagesAPI(t, config.Config{}, &fakeLister{}, nil)
-	rec := send(s.Handler(), "POST", "/admin/run-case/C2-RR", "")
-	if rec.Code != http.StatusNotImplemented ||
-		decode(t, rec)["error"] != "not wired yet" {
-		t.Errorf("got %d %s", rec.Code, rec.Body.String())
-	}
-	if rec := send(s.Handler(), "POST", "/admin/run-case/nope", ""); rec.Code != 404 {
-		t.Errorf("unknown case: %d", rec.Code)
-	}
-}
-
 func TestRunCaseNeedsTheClusterSecret(t *testing.T) {
-	s := newPagesAPI(t, config.Config{ClusterSecret: testSecret}, &fakeLister{}, nil)
+	host := &fakeCaseHost{}
+	s := newPagesAPI(t, config.Config{ClusterSecret: testSecret}, &fakeLister{}, nil).WithCases(host)
 	if rec := send(s.Handler(), "POST", "/admin/run-case/C1-RU", ""); rec.Code != 401 {
 		t.Errorf("without the secret: %d, want 401", rec.Code)
 	}
+	if rec := sendWithSecret(s.Handler(), "POST", "/admin/run-case/C1-RU", "wrong"); rec.Code != 401 {
+		t.Errorf("with a wrong secret: %d, want 401", rec.Code)
+	}
+	if len(host.started) != 0 {
+		t.Fatalf("started %v without the right secret", host.started)
+	}
 	rec := sendWithSecret(s.Handler(), "POST", "/admin/run-case/C1-RU", testSecret)
-	if rec.Code != http.StatusNotImplemented {
-		t.Errorf("with the secret: %d, want 501", rec.Code)
+	if rec.Code != http.StatusAccepted {
+		t.Errorf("with the secret: %d, want 202", rec.Code)
 	}
 	sendWithSecret(s.Handler(), "POST", "/admin/down", testSecret)
 	_, body := page(t, s, "GET", "/")
@@ -359,12 +354,13 @@ func TestRunCaseNeedsTheClusterSecret(t *testing.T) {
 	}
 }
 
-func TestCaseGroupsListAllSixteenInFourRows(t *testing.T) {
+func TestCaseGroupsListEveryCaseInSixRows(t *testing.T) {
 	groups := caseGroups()
-	if len(groups) != 4 || len(groups[0].IDs) != 4 || groups[3].IDs[3] != "F4" {
+	if len(groups) != 6 || len(groups[0].IDs) != 4 || groups[3].IDs[3] != "F4" ||
+		groups[4].IDs[4] != "F9" || groups[5].IDs[0] != "A1-RC" {
 		t.Errorf("unexpected groups %+v", groups)
 	}
-	if !isCaseID("C3-SER") || isCaseID("C4-RU") {
+	if !isCaseID("C3-SER") || !isCaseID("F7") || !isCaseID("A2-RR") || isCaseID("C4-RU") {
 		t.Error("isCaseID gave a wrong answer")
 	}
 }

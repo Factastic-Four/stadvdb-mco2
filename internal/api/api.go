@@ -33,13 +33,14 @@ type Server struct {
 	store  Store
 	lister Lister
 	peers  Peers
+	cases  caseHost
 }
 
 const logPanelSize = 50
 
 func New(cfg config.Config, d *sql.DB, tmpl *template.Template, events *eventlog.Log) *Server {
 	recvr := &replication.Receiver{DB: d, Role: cfg.Role, Events: events}
-	return &Server{
+	server := &Server{
 		ctx:    context.Background(),
 		cfg:    cfg,
 		db:     d,
@@ -50,6 +51,8 @@ func New(cfg config.Config, d *sql.DB, tmpl *template.Template, events *eventlog
 		lister: dbLister{db: d},
 		peers:  peer.NewClient(cfg),
 	}
+	server.cases = server.defaultCases()
+	return server
 }
 
 func (s *Server) WithContext(ctx context.Context) *Server {
@@ -85,6 +88,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /internal/flush", s.internalFlush)
 	mux.HandleFunc("GET /cluster", s.cluster)
 	mux.HandleFunc("POST /admin/run-case/{id}", s.runCase)
+	mux.HandleFunc("GET /internal/case-run", s.internalCaseRun)
+	mux.HandleFunc("GET /fragments/case-run", s.caseRunFragment)
 	mux.HandleFunc("POST /admin/down", s.adminSetDown(true))
 	mux.HandleFunc("POST /admin/up", s.adminSetDown(false))
 	mux.HandleFunc("POST /api/trips", s.tripInsert)
@@ -123,6 +128,7 @@ var (
 		"/cluster",
 		"/healthz",
 		"/internal/events",
+		"/internal/case-run",
 		"/api/status",
 	}
 	exemptPrefixes = []string{

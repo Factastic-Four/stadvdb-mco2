@@ -31,4 +31,17 @@ Each case runs at least 3 times; testrunner logs go to `results/`.
 | F2 | Central recovers and applies missed writes | TODO | | | | |
 | F3 | Write to Node 2/3 fails while replicating from central | TODO | | | | |
 | F4 | Node 2/3 recovers and applies missed writes | TODO | | | | |
+| F5 | Node stops right after a commit | TODO | | | | |
+| F6 | The same change is delivered twice | TODO | | | | |
+| F7 | The receiver cannot apply while a row is locked | TODO | | | | |
+| F8 | Central down: write forwarded to the owner | TODO | | | | |
 | F9 | Global crash: all three nodes stop during concurrent writes, then restart (B.4 test 8) | Every outbox row is delivered, no committed write is lost, no insert is applied twice and versions match. Limit: only the nodes stop; MySQL keeps running | Central first: PASS (flag), PASS (docker) | Fragments first: PASS (flag), PASS (docker) | All at once: PASS (flag), PASS (docker) | PASS, 6 of 6 on 2026-11-25. Rows written equal acknowledged inserts: flag 52, docker 60 |
+
+## Lock ablation cases
+
+| ID | Case | Expected | Run 1 | Run 2 | Run 3 | Outcome |
+|---|---|---|---|---|---|---|
+| A1-RC | Two updates, lock on and off, READ COMMITTED | TODO | | | | |
+| A1-RR | Two updates, lock on and off, REPEATABLE READ | TODO | | | | |
+| A2-RC | Two fare deltas, lock on and off, READ COMMITTED | TODO | | | | |
+| A2-RR | Two fare deltas, lock on and off, REPEATABLE READ | TODO | | | | |

@@ -3,6 +3,10 @@
 <div id="cluster-view" hx-get="/fragments/cluster" hx-trigger="load, every 2s"
      hx-swap="innerHTML">loading…</div>
 
+<h2>Conflicts</h2>
+<div hx-get="/fragments/conflicts" hx-trigger="load, every 2s"
+     hx-swap="innerHTML">loading…</div>
+
 <h2>Cluster log</h2>
 <div class="logbox" hx-get="/fragments/cluster-log" hx-trigger="load, every 2s"
      hx-swap="innerHTML">loading…</div>
@@ -39,6 +43,33 @@
   </section>
   {{end}}
 </div>{{end}}
+{{end}}
+
+{{define "conflicts"}}
+{{if .Down}}<p class="note">This node is in simulated crash: the conflict log is unavailable.</p>
+{{else if not .OnCentral}}<p class="note">
+  The conflict log lives on Central: open the Cluster page there.
+</p>
+{{else}}
+{{if .Message}}<p class="note">{{.Message}}</p>{{end}}
+<div class="table-wrap">
+<table class="grid">
+  <thead><tr>
+    <th>trip_id</th><th>version</th><th>source_node</th><th>winner_node</th>
+    <th>local_payload</th><th>incoming_payload</th><th>created_at</th>
+  </tr></thead>
+  <tbody>
+  {{range .Rows}}<tr>
+    <td>{{.TripID}}</td><td>{{.Version}}</td><td>{{.Source}}</td><td>{{.Winner}}</td>
+    <td>{{.Local}}</td><td>{{.Incoming}}</td><td>{{.CreatedAt}}</td>
+  </tr>
+  {{else}}<tr><td colspan="7" class="empty">
+    {{if .Message}}unavailable{{else}}no conflicts logged{{end}}
+  </td></tr>
+  {{end}}</tbody>
+</table>
+</div>
+{{end}}
 {{end}}
 
 {{define "cluster-log"}}

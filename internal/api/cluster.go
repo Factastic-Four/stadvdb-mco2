@@ -2,13 +2,16 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 
+	"stadvdb-mco2/internal/config"
 	"stadvdb-mco2/internal/db"
 	"stadvdb-mco2/internal/eventlog"
 	"stadvdb-mco2/internal/txn"
@@ -19,12 +22,31 @@ const (
 	maxEventLimit     = 200
 	clusterLogSize    = 50
 	clusterLogPerNode = 25
+	conflictLimit     = 50
+	shortPayloadSize  = 60
 )
 
 type clusterLogView struct {
 	Down     bool
 	Events   []eventlog.Event
 	Problems []string
+}
+
+type conflictRowView struct {
+	TripID    int64
+	Version   int
+	Source    string
+	Winner    string
+	Local     string
+	Incoming  string
+	CreatedAt string
+}
+
+type conflictsView struct {
+	Down      bool
+	OnCentral bool
+	Message   string
+	Rows      []conflictRowView
 }
 
 func parseEventLimit(text string) (int, error) {
@@ -186,4 +208,58 @@ func nonEmpty(items []string) []string {
 		}
 	}
 	return kept
+}
+
+func shortPayload(raw []byte) string {
+	var trip struct {
+		TaxiType     int
+		PULocationID int
+		FareAmount   float64
+		Deleted      int
+	}
+	if err := json.Unmarshal(raw, &trip); err != nil {
+		return string(raw[:min(len(raw), shortPayloadSize)])
+	}
+	text := fmt.Sprintf("fare %.2f, taxi %d, location %d",
+		trip.FareAmount, trip.TaxiType, trip.PULocationID)
+	if trip.Deleted != 0 {
+		text += ", deleted"
+	}
+	return text
+}
+
+func toConflictView(row db.ConflictRow) conflictRowView {
+	return conflictRowView{
+		TripID:    row.TripID,
+		Version:   row.Version,
+		Source:    row.SourceNode,
+		Winner:    row.WinnerNode,
+		Local:     shortPayload(row.LocalPayload),
+		Incoming:  shortPayload(row.IncomingPayload),
+		CreatedAt: row.CreatedAt.Format(updatedLayout),
+	}
+}
+
+func (s *Server) conflictsView(ctx context.Context) conflictsView {
+	if s.Down() {
+		return conflictsView{Down: true}
+	}
+	if s.cfg.Role != config.RoleCentral {
+		return conflictsView{}
+	}
+	view := conflictsView{OnCentral: true}
+	rows, err := s.lister.ListConflicts(ctx, conflictLimit)
+	if err != nil {
+		log.Printf("list conflicts: %v", err)
+		view.Message = "could not read the conflict log from the database"
+		return view
+	}
+	for _, row := range rows {
+		view.Rows = append(view.Rows, toConflictView(row))
+	}
+	return view
+}
+
+func (s *Server) conflictsFragment(w http.ResponseWriter, r *http.Request) {
+	s.render(w, "conflicts", s.conflictsView(r.Context()))
 }

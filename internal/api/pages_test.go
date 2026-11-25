@@ -26,6 +26,7 @@ type fakeLister struct {
 	gotOffset  int
 	gotSearch  string
 	callsCount int
+	conflicts  []db.ConflictRow
 }
 
 func (f *fakeLister) GetTrip(_ context.Context, tripID int64) (db.TripRow, error) {
@@ -33,6 +34,12 @@ func (f *fakeLister) GetTrip(_ context.Context, tripID int64) (db.TripRow, error
 	row := f.getRow
 	row.TripID = tripID
 	return row, f.getErr
+}
+
+func (f *fakeLister) ListConflicts(_ context.Context, limit int) ([]db.ConflictRow, error) {
+	f.callsCount++
+	f.gotLimit = limit
+	return f.conflicts, f.err
 }
 
 func (f *fakeLister) ListTrips(

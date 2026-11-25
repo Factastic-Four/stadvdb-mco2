@@ -34,6 +34,7 @@ var (
 type Lister interface {
 	ListTrips(ctx context.Context, limit, offset int, search string) ([]db.TripRow, error)
 	GetTrip(ctx context.Context, tripID int64) (db.TripRow, error)
+	ListConflicts(ctx context.Context, limit int) ([]db.ConflictRow, error)
 }
 
 type Peers interface {
@@ -52,6 +53,10 @@ func (l dbLister) ListTrips(
 
 func (l dbLister) GetTrip(ctx context.Context, tripID int64) (db.TripRow, error) {
 	return db.GetTrip(ctx, l.db, tripID)
+}
+
+func (l dbLister) ListConflicts(ctx context.Context, limit int) ([]db.ConflictRow, error) {
+	return db.ListConflicts(ctx, l.db, limit)
 }
 
 func (s *Server) WithLister(lister Lister) *Server {

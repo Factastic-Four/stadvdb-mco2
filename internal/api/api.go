@@ -73,6 +73,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /fragments/trips", s.tripsFragment)
 	mux.HandleFunc("GET /fragments/cluster", s.clusterFragment)
 	mux.HandleFunc("GET /fragments/cluster-log", s.clusterLogFragment)
+	mux.HandleFunc("GET /fragments/conflicts", s.conflictsFragment)
 	mux.HandleFunc("POST /admin/cluster/{role}/{action}", s.adminCluster)
 	mux.HandleFunc("GET /internal/events", s.internalEvents)
 	mux.HandleFunc("GET /internal/trips/{id}", s.internalTrip)

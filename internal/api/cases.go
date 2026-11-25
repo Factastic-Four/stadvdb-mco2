@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strings"
 	"time"
 
 	"stadvdb-mco2/internal/caserun"
@@ -16,8 +15,6 @@ import (
 )
 
 const (
-	pendingCasePrefix = "C2-"
-	pendingCaseNote   = "pending #11"
 	internalCasePath  = "/internal/case-run"
 	runCasePathPrefix = "/admin/run-case/"
 	eventSlack        = 2 * time.Second
@@ -83,18 +80,10 @@ func (s *Server) restoreAllNodes(ctx context.Context) error {
 	return errors.Join(failures...)
 }
 
-func isPendingCase(id string) bool {
-	return strings.HasPrefix(id, pendingCasePrefix)
-}
-
 func (s *Server) runCase(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if !isCaseID(id) {
 		writeError(w, http.StatusNotFound, "unknown case id")
-		return
-	}
-	if isPendingCase(id) {
-		writeError(w, http.StatusNotImplemented, id+" is "+pendingCaseNote)
 		return
 	}
 	run, err := s.cases.Start(r.Context(), id)

@@ -14,10 +14,10 @@ Each case runs at least 3 times; testrunner logs go to `results/`.
 | C1-RC | Concurrent reads | READ COMMITTED | TODO | | | | |
 | C1-RR | Concurrent reads | REPEATABLE READ | TODO | | | | |
 | C1-SER | Concurrent reads | SERIALIZABLE | TODO | | | | |
-| C2-RU | Read + write | READ UNCOMMITTED | TODO | | | | |
-| C2-RC | Read + write | READ COMMITTED | TODO | | | | |
-| C2-RR | Read + write | REPEATABLE READ | TODO | | | | |
-| C2-SER | Read + write | SERIALIZABLE | TODO | | | | |
+| C2-RU | Read + write | READ UNCOMMITTED | Readers served by Central may see the uncommitted update or delete. frag2 reads its own copy. No half-applied row. All nodes agree after commit | PASS: Central and frag3 saw the uncommitted change, frag2 the old row | PASS: Central and frag3 saw the uncommitted change, frag2 the old row | PASS: Central and frag3 saw the uncommitted change, frag2 the old row | PASS, 3 of 3 on 2026-11-25 (flag mode) |
+| C2-RC | Read + write | READ COMMITTED | No dirty read. Readers see the old row without waiting. All nodes agree after commit | PASS: all three readers saw the old row without waiting | PASS: all three readers saw the old row without waiting | PASS: all three readers saw the old row without waiting | PASS, 3 of 3 on 2026-11-25 (flag mode) |
+| C2-RR | Read + write | REPEATABLE READ | No dirty read. Readers see the old row without waiting. All nodes agree after commit | PASS: all three readers saw the old row without waiting | PASS: all three readers saw the old row without waiting | PASS: all three readers saw the old row without waiting | PASS, 3 of 3 on 2026-11-25 (flag mode) |
+| C2-SER | Read + write | SERIALIZABLE | No dirty read. Readers served by Central wait for the commit. frag2 reads its own copy at once. All nodes agree after commit | PASS: Central and frag3 waited about 2 s, then saw the committed result; frag2 saw the old row | PASS: Central and frag3 waited about 2 s, then saw the committed result; frag2 saw the old row | PASS: Central and frag3 waited about 2 s, then saw the committed result; frag2 saw the old row | PASS, 3 of 3 on 2026-11-25 (flag mode) |
 | C3-RU | Write + write | READ UNCOMMITTED | TODO | | | | |
 | C3-RC | Write + write | READ COMMITTED | TODO | | | | |
 | C3-RR | Write + write | REPEATABLE READ | TODO | | | | |

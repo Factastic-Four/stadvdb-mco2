@@ -46,34 +46,27 @@ func TestGivenUnknownCase_WhenRunning_ThenNotFoundAndNothingStarts(t *testing.T)
 	}
 }
 
-func TestGivenPendingCase_WhenRunning_ThenItIsRefusedAsPending(t *testing.T) {
+func TestGivenAC2Case_WhenRunning_ThenItStartsLikeAnyOther(t *testing.T) {
 	host := &fakeCaseHost{}
 	rec := send(newCasesAPI(t, host).Handler(), "POST", "/admin/run-case/C2-RR", "")
-	if rec.Code != http.StatusNotImplemented || decode(t, rec)["error"] != "C2-RR is pending #11" {
-		t.Errorf("got %d %s", rec.Code, rec.Body.String())
-	}
-	if len(host.started) != 0 {
-		t.Errorf("a pending case started: %v", host.started)
+	if rec.Code != http.StatusAccepted || len(host.started) != 1 || host.started[0] != "C2-RR" {
+		t.Errorf("got %d, started %v, want 202 and C2-RR", rec.Code, host.started)
 	}
 }
 
-func TestGivenTheIndexPage_WhenRendered_ThenOnlyC2ButtonsAreDisabledAndMarkedPending(t *testing.T) {
+func TestGivenTheIndexPage_WhenRendered_ThenEveryCaseButtonIsEnabled(t *testing.T) {
 	s := newCasesAPI(t, &fakeCaseHost{})
 	send(s.Handler(), "POST", "/admin/down", "")
 	_, body := page(t, s, "GET", "/")
-	for _, level := range []string{"RU", "RC", "RR", "SER"} {
-		if !strings.Contains(body, `disabled title="pending #11">C2-`+level+`<`) {
-			t.Errorf("C2-%s should be disabled", level)
-		}
-		if strings.Contains(body, "/admin/run-case/C2-"+level) {
-			t.Errorf("C2-%s must not post anything", level)
+	for _, id := range caseIDs() {
+		if !strings.Contains(body, `hx-post="/admin/run-case/`+id+`">`+id+`<`) {
+			t.Errorf("%s has no enabled button", id)
 		}
 	}
-	if strings.Count(body, "disabled title=") != 4 || !strings.Contains(body, "pending #11</small>") {
-		t.Error("exactly the four C2 buttons should be disabled, with a visible note")
+	if strings.Contains(body, "disabled title=") || strings.Contains(body, "pending #11") {
+		t.Error("no case should be disabled or marked pending any more")
 	}
-	for _, want := range []string{"/admin/run-case/F5", "/admin/run-case/F9", "/admin/run-case/A2-RR",
-		"needs direct database access", "/fragments/case-run"} {
+	for _, want := range []string{"needs direct database access", "/fragments/case-run"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page is missing %q", want)
 		}

@@ -1,6 +1,5 @@
 // Command testrunner runs the 12 concurrency cases and 4 failure cases against the
 // nodes' JSON API, several times each, and writes timestamped logs to results/.
-// All case bodies are stubs for now.
 package main
 
 import (
@@ -53,32 +52,20 @@ var isolationLevels = db.IsolationNames()
 
 func cases() []Case {
 	var all []Case
-	scenarios := []struct{ id, name string }{
-		{"C1", "concurrent reads"},
-		{"C2", "read + write"},
-		{"C3", "write + write"},
+	scenarios := []struct {
+		id, name string
+		run      func(level string) func(context.Context, Env, *Recorder) error
+	}{
+		{"C1", "concurrent reads", concurrentReadsCase},
+		{"C2", "read + write", readWriteCase},
+		{"C3", "write + write", writeWriteCase},
 	}
 	for _, level := range isolationLevels {
 		for _, sc := range scenarios {
-			sc, level := sc, level
-			entry := Case{
+			all = append(all, Case{
 				ID: fmt.Sprintf("%s-%s", sc.id, shortLevel(level)), Kind: "concurrency",
-				Name: sc.name, Isolation: level,
-				// TODO: use internal/txn-style API calls to run the scenario at `level`
-				// with real overlap, then verify the outcome (values read, final value,
-				// lost updates, deadlocks) and return nil only if it matches the expectation
-				// documented in docs/TEST-PLAN.md.
-				Run: func(ctx context.Context, env Env, rec *Recorder) error {
-					return errNotImplemented
-				},
-			}
-			switch sc.id {
-			case "C1":
-				entry.Run = concurrentReadsCase(level)
-			case "C3":
-				entry.Run = writeWriteCase(level)
-			}
-			all = append(all, entry)
+				Name: sc.name, Isolation: level, Run: sc.run(level),
+			})
 		}
 	}
 	failures := []struct{ id, name string }{

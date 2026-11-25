@@ -76,8 +76,7 @@
   {{range .CaseGroups}}
   <div class="case-row">
     <span class="case-label">{{.Label}}{{if .Note}} <small>{{.Note}}</small>{{end}}</span>
-    {{$pending := .Pending}}
-    {{range .IDs}}<button type="button" {{if $pending}}disabled title="pending #11"{{else}}hx-post="/admin/run-case/{{.}}"{{end}}>{{.}}</button>{{end}}
+    {{range .IDs}}<button type="button" hx-post="/admin/run-case/{{.}}">{{.}}</button>{{end}}
   </div>
   {{end}}
   <pre id="case-result" class="result">The answer of the last case appears here.</pre>

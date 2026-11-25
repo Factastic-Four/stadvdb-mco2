@@ -31,17 +31,14 @@ func caseIDsOf(list []Case) []string {
 	return ids
 }
 
-func TestGivenCases_WhenCheckingStubs_ThenOnlyC2StaysUnimplemented(t *testing.T) {
+func TestGivenCases_WhenListing_ThenEveryOneIsImplementedInTheTestPlanOrder(t *testing.T) {
 	all := cases()
 	if len(all) != 25 {
 		t.Fatalf("got %d cases, want 25", len(all))
 	}
 	for _, current := range all {
-		if !strings.HasPrefix(current.ID, "C2-") {
-			continue
-		}
-		if err := current.Run(context.Background(), Env{}, newRecorder()); !errors.Is(err, errNotImplemented) {
-			t.Errorf("%s returned %v", current.ID, err)
+		if current.Run == nil {
+			t.Errorf("%s has nothing to run", current.ID)
 		}
 	}
 	if all[0].ID != "C1-RU" || all[19].ID != "F8" || all[20].ID != "F9" ||
@@ -356,8 +353,8 @@ func TestRunWritesLogJSONAndCSVForTheSelectedCases(t *testing.T) {
 	if err != nil || len(rows) != 5 {
 		t.Fatalf("want a header and 4 runs, got %d rows, %v", len(rows), err)
 	}
-	if !strings.Contains(stdout.String(), "NOT_IMPLEMENTED") {
-		t.Errorf("stdout: %s", stdout.String())
+	if !strings.Contains(stdout.String(), "FAIL") {
+		t.Errorf("unreachable nodes must be reported as FAIL, got: %s", stdout.String())
 	}
 }
 
@@ -621,5 +618,105 @@ func TestGivenANodeAnsweringWithADeadlock_WhenC3AndAblationWrite_ThenTheyOptOutO
 	ablationRecorder.apply(&ablationResult)
 	if c3Result.Deadlocks != 1 || ablationResult.Deadlocks != 1 {
 		t.Errorf("counted %d and %d deadlocks, want 1 and 1", c3Result.Deadlocks, ablationResult.Deadlocks)
+	}
+}
+
+var (
+	oldTrip = harness.Trip{TripID: 1, TaxiType: 1, PULocationID: 100, FareAmount: 10, PickupMonth: 3, Version: 1}
+	newTrip = changedBy(oldTrip)
+)
+
+func answered(status int, trip *harness.Trip) harness.Response {
+	response := harness.Response{StatusCode: status, Body: harness.Body{Trip: trip}}
+	if status >= http.StatusBadRequest {
+		response.Error = "failed"
+	}
+	return response
+}
+
+func TestGivenReaderAnswers_WhenClassifying_ThenOnlyTheWholeOldOrNewRowCounts(t *testing.T) {
+	halfFare, halfLocation := oldTrip, oldTrip
+	halfFare.FareAmount, halfLocation.PULocationID = newTrip.FareAmount, newTrip.PULocationID
+	cases := []struct {
+		name     string
+		response harness.Response
+		after    *harness.Trip
+		want     sight
+	}{
+		{"old row", answered(200, &oldTrip), &newTrip, sawOld},
+		{"new row", answered(200, &newTrip), &newTrip, sawNew},
+		{"new fare with old version", answered(200, &halfFare), &newTrip, sawMixed},
+		{"new location only", answered(200, &halfLocation), &newTrip, sawMixed},
+		{"another row during a delete", answered(200, &newTrip), nil, sawMixed},
+		{"clean 404", answered(404, nil), nil, sawNotFound},
+		{"server error", answered(500, nil), nil, sawError},
+		{"lock timeout", answered(409, nil), &newTrip, sawError},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			if got := classifyRead(testCase.response, oldTrip, testCase.after); got != testCase.want {
+				t.Errorf("got %q, want %q", got, testCase.want)
+			}
+		})
+	}
+}
+
+func TestGivenWhatAReaderSaw_WhenJudging_ThenTheIsolationLevelDecides(t *testing.T) {
+	cases := []struct {
+		name     string
+		level    string
+		deleting bool
+		saw      sight
+		early    bool
+		wantErr  string
+	}{
+		{"RU may read uncommitted", readUncommitted, false, sawNew, true, ""},
+		{"RU may miss an uncommitted delete row", readUncommitted, true, sawNotFound, true, ""},
+		{"RC dirty read", readCommitted, false, sawNew, true, "dirty read"},
+		{"RR dirty delete", repeatableRead, true, sawNotFound, true, "dirty read"},
+		{"SER dirty read", "SERIALIZABLE", false, sawNew, true, "dirty read"},
+		{"RC old value", readCommitted, false, sawOld, true, ""},
+		{"SER waits then sees the commit", "SERIALIZABLE", false, sawNew, false, ""},
+		{"RC must not wait", readCommitted, false, sawNew, false, "waited"},
+		{"RR must not wait", repeatableRead, false, sawOld, false, "waited"},
+		{"half-applied fails even at RU", readUncommitted, false, sawMixed, true, "half-applied"},
+		{"error fails", readUncommitted, true, sawError, true, "an error"},
+		{"404 for an update fails", readUncommitted, false, sawNotFound, true, "only updated"},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			err := judgeRead(testCase.level, testCase.deleting, observation{
+				role: config.RoleCentral, saw: testCase.saw, beforeCommit: testCase.early,
+				response: answered(500, nil),
+			})
+			switch {
+			case testCase.wantErr == "" && err != nil:
+				t.Errorf("unexpected error: %v", err)
+			case testCase.wantErr != "" && (err == nil || !strings.Contains(err.Error(), testCase.wantErr)):
+				t.Errorf("got %v, want an error containing %q", err, testCase.wantErr)
+			}
+		})
+	}
+}
+
+func TestGivenFinalReads_WhenChecking_ThenEveryNodeMustMatchOrAnswerNotFound(t *testing.T) {
+	if err := checkFinalRead("x", "frag2", answered(200, &newTrip), &newTrip); err != nil {
+		t.Errorf("matching row: %v", err)
+	}
+	if err := checkFinalRead("x", "frag2", answered(200, &oldTrip), &newTrip); err == nil {
+		t.Error("a stale row must fail")
+	}
+	if err := checkFinalRead("x", "frag2", answered(404, nil), nil); err != nil {
+		t.Errorf("deleted row: %v", err)
+	}
+	if err := checkFinalRead("x", "frag2", answered(500, nil), nil); err == nil {
+		t.Error("a 500 after a delete must fail")
+	}
+}
+
+func TestGivenTheIsolationNames_WhenComparingConstants_ThenC2UsesTheSameSpelling(t *testing.T) {
+	want := []string{readUncommitted, readCommitted, repeatableRead, "SERIALIZABLE"}
+	if !reflect.DeepEqual(isolationLevels, want) {
+		t.Errorf("levels %v, want %v", isolationLevels, want)
 	}
 }

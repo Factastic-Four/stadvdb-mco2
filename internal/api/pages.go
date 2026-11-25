@@ -116,10 +116,9 @@ type clusterView struct {
 }
 
 type caseGroup struct {
-	Label   string
-	IDs     []string
-	Note    string
-	Pending bool
+	Label string
+	IDs   []string
+	Note  string
 }
 
 func caseGroups() []caseGroup {
@@ -129,11 +128,7 @@ func caseGroups() []caseGroup {
 		for _, level := range caseLevels {
 			ids = append(ids, fmt.Sprintf("C%d-%s", index+1, level))
 		}
-		group := caseGroup{Label: label, IDs: ids}
-		if isPendingCase(ids[0]) {
-			group.Pending, group.Note = true, pendingCaseNote
-		}
-		groups = append(groups, group)
+		groups = append(groups, caseGroup{Label: label, IDs: ids})
 	}
 	return append(groups,
 		caseGroup{Label: "Failures", IDs: failureCases},

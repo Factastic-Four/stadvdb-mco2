@@ -31,3 +31,4 @@ Each case runs at least 3 times; testrunner logs go to `results/`.
 | F2 | Central recovers and applies missed writes | TODO | | | | |
 | F3 | Write to Node 2/3 fails while replicating from central | TODO | | | | |
 | F4 | Node 2/3 recovers and applies missed writes | TODO | | | | |
+| F9 | Global crash: all three nodes stop during concurrent writes, then restart (B.4 test 8) | Every outbox row is delivered, no committed write is lost, no insert is applied twice and versions match. Limit: only the nodes stop; MySQL keeps running | Central first: PASS (flag), PASS (docker) | Fragments first: PASS (flag), PASS (docker) | All at once: PASS (flag), PASS (docker) | PASS, 6 of 6 on 2026-11-25. Rows written equal acknowledged inserts: flag 52, docker 60 |

@@ -97,6 +97,10 @@ func cases() []Case {
 			Run: failureCase(f.id),
 		})
 	}
+	all = append(all, Case{
+		ID: "F9", Kind: "failure", Name: "global crash: all nodes stop and restart",
+		Run: countingConflicts(globalCrashCase()),
+	})
 	return append(all, ablationCases()...)
 }
 

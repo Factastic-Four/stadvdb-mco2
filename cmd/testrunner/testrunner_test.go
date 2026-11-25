@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"stadvdb-mco2/internal/config"
+	"stadvdb-mco2/internal/fragment"
 	"stadvdb-mco2/internal/harness"
 	"stadvdb-mco2/internal/peer"
 )
@@ -32,8 +33,8 @@ func caseIDsOf(list []Case) []string {
 
 func TestGivenCases_WhenCheckingStubs_ThenOnlyC2StaysUnimplemented(t *testing.T) {
 	all := cases()
-	if len(all) != 24 {
-		t.Fatalf("got %d cases, want 24", len(all))
+	if len(all) != 25 {
+		t.Fatalf("got %d cases, want 25", len(all))
 	}
 	for _, current := range all {
 		if !strings.HasPrefix(current.ID, "C2-") {
@@ -43,15 +44,15 @@ func TestGivenCases_WhenCheckingStubs_ThenOnlyC2StaysUnimplemented(t *testing.T)
 			t.Errorf("%s returned %v", current.ID, err)
 		}
 	}
-	if all[0].ID != "C1-RU" || all[19].ID != "F8" ||
-		all[20].ID != "A1-RC" || all[23].ID != "A2-RR" {
+	if all[0].ID != "C1-RU" || all[19].ID != "F8" || all[20].ID != "F9" ||
+		all[21].ID != "A1-RC" || all[24].ID != "A2-RR" {
 		t.Errorf("unexpected order: %v", caseIDsOf(all))
 	}
 }
 
 func TestSelectCases(t *testing.T) {
 	all := cases()
-	if got, err := selectCases(all, ""); err != nil || len(got) != 24 {
+	if got, err := selectCases(all, ""); err != nil || len(got) != 25 {
 		t.Errorf("empty -only: %d cases, %v", len(got), err)
 	}
 	got, err := selectCases(all, " F1 , C3-SER,C1-RU,C1-RU ")
@@ -462,5 +463,132 @@ func TestGivenReadResponses_WhenCheckingMatch_ThenOnlyMatchingRowsPass(t *testin
 				t.Fatalf("got %v, want error containing %q", err, testCase.wantErr)
 			}
 		})
+	}
+}
+
+func TestGivenThreeRuns_WhenPlanningRestarts_ThenEachRunUsesAnotherOrderAndThenRepeats(t *testing.T) {
+	names := []string{planFor(0).name, planFor(1).name, planFor(2).name}
+	if want := []string{"central first", "fragments first", "all at once"}; !reflect.DeepEqual(names, want) {
+		t.Errorf("got %v, want %v", names, want)
+	}
+	if planFor(3).name != planFor(0).name {
+		t.Errorf("run 4 uses %q, want it to repeat %q", planFor(3).name, planFor(0).name)
+	}
+}
+
+func TestGivenEveryRestartPlan_WhenExpandingItsGroups_ThenEachNodeStartsExactlyOnce(t *testing.T) {
+	for _, plan := range restartPlans {
+		starts := map[string]int{}
+		for _, group := range plan.groups {
+			for _, role := range group {
+				starts[role]++
+			}
+		}
+		for _, role := range harness.Roles {
+			if starts[role] != 1 {
+				t.Errorf("%s: %s starts %d times, want 1", plan.name, role, starts[role])
+			}
+		}
+	}
+}
+
+func TestGivenAStoredRow_WhenJudgingTheAcknowledgedWrite_ThenLossAndUnexplainedStatesFail(t *testing.T) {
+	acknowledged := harness.Trip{TripID: 1, Version: 3, FareAmount: 30}
+	cases := []struct {
+		name       string
+		unanswered int
+		stored     harness.Trip
+		wantErr    string
+	}{
+		{"same state passes", 0, harness.Trip{Version: 3, FareAmount: 30}, ""},
+		{"older version is a lost write", 0, harness.Trip{Version: 2, FareAmount: 20}, "lost committed write"},
+		{"same version other fare is a lost value", 0, harness.Trip{Version: 3, FareAmount: 31}, "lost committed value"},
+		{"newer version without an unclear write fails", 0, harness.Trip{Version: 4, FareAmount: 40}, "unexplained version"},
+		{"newer version explained by an unclear write passes", 1, harness.Trip{Version: 4, FareAmount: 40}, ""},
+		{"too new even with one unclear write fails", 1, harness.Trip{Version: 5, FareAmount: 50}, "unexplained version"},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			err := judgeCommitted(committedTrip{trip: acknowledged, unanswered: testCase.unanswered}, testCase.stored)
+			switch {
+			case testCase.wantErr == "" && err != nil:
+				t.Errorf("unexpected error: %v", err)
+			case testCase.wantErr != "" && (err == nil || !strings.Contains(err.Error(), testCase.wantErr)):
+				t.Errorf("got %v, want an error containing %q", err, testCase.wantErr)
+			}
+		})
+	}
+}
+
+func TestGivenWriteAnswers_WhenDecidingIfTheyMayHaveCommitted_ThenOnlyClearRefusalsAreRuledOut(t *testing.T) {
+	cases := map[int]bool{
+		http.StatusServiceUnavailable: false, http.StatusNotFound: false,
+		0: true, http.StatusInternalServerError: true, http.StatusGatewayTimeout: true,
+	}
+	for status, want := range cases {
+		response := harness.Response{StatusCode: status, Error: "failed"}
+		if got := mayHaveCommitted(response); got != want {
+			t.Errorf("status %d: got %v, want %v", status, got, want)
+		}
+	}
+}
+
+func TestGivenWriterRoles_WhenListingMonths_ThenEveryMonthIsOneTheNodeHolds(t *testing.T) {
+	for _, role := range []string{config.RoleFrag2, config.RoleFrag3} {
+		for _, month := range writerMonths(role) {
+			if owner, _ := fragment.Owner(fragment.Row{PickupMonth: month}); owner != role {
+				t.Errorf("%s writes month %d, owned by %s", role, month, owner)
+			}
+		}
+	}
+	if got := writerMonths(config.RoleCentral); len(got) != 2 {
+		t.Errorf("central months %v, want one of each fragment", got)
+	}
+}
+
+func TestGivenManySequenceNumbers_WhenBuildingPickups_ThenTheyAreUniqueAndValid(t *testing.T) {
+	seen := map[string]bool{}
+	for sequence := int64(1); sequence <= 5000; sequence++ {
+		pickup := uniquePickup(3, sequence)
+		if _, err := time.Parse("2006-01-02 15:04:05", pickup); err != nil || seen[pickup] {
+			t.Fatalf("sequence %d gave %q (duplicate: %v, parse: %v)", sequence, pickup, seen[pickup], err)
+		}
+		seen[pickup] = true
+	}
+}
+
+func TestGivenNoCrashController_WhenRunningTheGlobalCrash_ThenItFailsWithoutWriting(t *testing.T) {
+	err := globalCrashCase()(context.Background(), Env{}, newRecorder())
+	if err == nil || !strings.Contains(err.Error(), "no crash controller") {
+		t.Errorf("got %v, want a crash controller error", err)
+	}
+}
+
+func TestGivenSeveralRuns_WhenNumberingInserts_ThenTheSequenceIsNeverReset(t *testing.T) {
+	start := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
+	sequence := newSequence(start)
+	first := newGlobalCrash(context.Background(), Env{}, newRecorder(), planFor(0), sequence)
+	second := newGlobalCrash(context.Background(), Env{}, newRecorder(), planFor(1), sequence)
+
+	firstValue := first.sequence.Add(1)
+	secondValue := second.sequence.Add(1)
+
+	if firstValue != start.UnixMilli()+1 || secondValue != firstValue+1 {
+		t.Errorf("got %d then %d, want the second run to continue after the first", firstValue, secondValue)
+	}
+}
+
+func TestGivenALaterProcess_WhenSeedingTheSequence_ThenItStartsAboveTheEarlierOne(t *testing.T) {
+	earlier := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
+	if newSequence(earlier.Add(3*time.Second)).Load() <= newSequence(earlier).Load()+1000 {
+		t.Error("a process started later must start well above the earlier sequence")
+	}
+}
+
+func TestGivenTheMarkerLocation_WhenChoosingIt_ThenItIsAcceptedByTheAPIAndIsNoTaxiZone(t *testing.T) {
+	const highestTaxiZone, highestAcceptedLocation = 265, 32767
+	if globalMarkerLocation <= highestTaxiZone || globalMarkerLocation > highestAcceptedLocation {
+		t.Errorf("marker %d must be above zone %d and at most %d",
+			globalMarkerLocation, highestTaxiZone, highestAcceptedLocation)
 	}
 }

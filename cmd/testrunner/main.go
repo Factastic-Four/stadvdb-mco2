@@ -44,6 +44,8 @@ type Result struct {
 	VersionsByNode map[string]map[int64]int `json:"versions_by_node"`
 	Converged      bool                     `json:"converged"`
 	Notes          []string                 `json:"notes"`
+	// LoadStats is set by load cases only; its fields are absent from other results.
+	*LoadStats
 }
 
 var errNotImplemented = errors.New("not implemented")
@@ -89,7 +91,8 @@ func cases() []Case {
 		Run: countingConflicts(globalCrashCase()),
 	})
 	all = append(all, ablationCases()...)
-	return append(all, repeatableReadCases()...)
+	all = append(all, repeatableReadCases()...)
+	return append(all, loadCases()...)
 }
 
 func shortLevel(level string) string {

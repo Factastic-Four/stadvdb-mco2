@@ -321,8 +321,8 @@ func TestCaseIDsMatchTheTestPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	ids := caseIDs()
-	if len(ids) != 29 {
-		t.Fatalf("got %d case ids, want 29", len(ids))
+	if len(ids) != 37 {
+		t.Fatalf("got %d case ids, want 37", len(ids))
 	}
 	for _, id := range ids {
 		if !strings.Contains(string(plan), "| "+id+" |") {
@@ -354,9 +354,10 @@ func TestRunCaseNeedsTheClusterSecret(t *testing.T) {
 	}
 }
 
-func TestCaseGroupsListEveryCaseInSevenRows(t *testing.T) {
+func TestCaseGroupsListEveryCaseInNineRows(t *testing.T) {
 	groups := caseGroups()
-	if len(groups) != 7 || len(groups[0].IDs) != 4 || groups[3].IDs[3] != "F4" ||
+	if len(groups) != 9 || groups[7].IDs[0] != "V1-RU" || groups[8].IDs[3] != "V1L-SER" ||
+		groups[7].Note != slowNote || groups[8].Note != slowNote || len(groups[0].IDs) != 4 || groups[3].IDs[3] != "F4" ||
 		groups[4].IDs[4] != "F9" || groups[5].IDs[0] != "A1-RC" || groups[6].IDs[3] != "C2R-SER" {
 		t.Errorf("unexpected groups %+v", groups)
 	}

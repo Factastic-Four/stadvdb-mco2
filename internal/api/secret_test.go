@@ -24,7 +24,9 @@ func newSecretAPI(t *testing.T, secret string) (http.Handler, *eventlog.Log) {
 		t.Fatal(err)
 	}
 	cfg := config.Config{Role: "central", NodeID: "central", ClusterSecret: secret}
-	return New(cfg, nil, tmpl, events).Handler(), events
+	server := New(cfg, nil, tmpl, events)
+	stopRecoveryAtCleanup(t, server)
+	return server.Handler(), events
 }
 
 func sendWithSecret(h http.Handler, method, path, secret string) *httptest.ResponseRecorder {

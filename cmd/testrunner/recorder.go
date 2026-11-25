@@ -16,6 +16,7 @@ type Recorder struct {
 	versions     map[string]map[int64]int
 	converged    bool
 	notes        []string
+	load         *LoadStats
 }
 
 func newRecorder() *Recorder {
@@ -69,10 +70,21 @@ func (r *Recorder) SetConvergence(report harness.ConvergenceReport) {
 	}
 }
 
+// SetLoad keeps the numbers of a load run.
+func (r *Recorder) SetLoad(stats LoadStats) {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	r.load = &stats
+}
+
 func (r *Recorder) apply(result *Result) {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
 	result.Deadlocks = r.deadlocks
+	if r.load != nil {
+		stats := *r.load
+		result.LoadStats = &stats
+	}
 	result.LockTimeouts = r.lockTimeouts
 	result.ValuesSeen = append([]string{}, r.valuesSeen...)
 	result.Converged = r.converged

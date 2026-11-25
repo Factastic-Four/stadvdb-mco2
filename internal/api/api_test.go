@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -17,7 +18,9 @@ func TestSimulatedCrash(t *testing.T) {
 		t.Fatal(err)
 	}
 	// nil DB is fine: while down, no handler reachable in this test touches it.
-	h := New(config.Config{Role: "central", NodeID: "central"}, nil, tmpl, nil).Handler()
+	server := New(config.Config{Role: "central", NodeID: "central"}, nil, tmpl, nil)
+	stopRecoveryAtCleanup(t, server)
+	h := server.Handler()
 
 	do := func(method, path string) int {
 		rec := httptest.NewRecorder()
@@ -47,6 +50,18 @@ func TestSimulatedCrash(t *testing.T) {
 	}
 }
 
+// stopRecoveryAtCleanup cancels the recovery that /admin/up starts and waits for it, so
+// it cannot keep running, or keep logging, into a later test.
+func stopRecoveryAtCleanup(t *testing.T, server *Server) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	server.WithContext(ctx)
+	t.Cleanup(func() {
+		cancel()
+		server.recoveries.Wait()
+	})
+}
+
 func newTestHandler(t *testing.T, events *eventlog.Log) http.Handler {
 	t.Helper()
 	tmpl, err := web.Templates()
@@ -54,7 +69,9 @@ func newTestHandler(t *testing.T, events *eventlog.Log) http.Handler {
 		t.Fatal(err)
 	}
 	cfg := config.Config{Role: "central", NodeID: "central"}
-	return New(cfg, nil, tmpl, events).Handler()
+	server := New(cfg, nil, tmpl, events)
+	stopRecoveryAtCleanup(t, server)
+	return server.Handler()
 }
 
 func getBody(h http.Handler, method, path string) string {
@@ -106,9 +123,14 @@ func TestAdminDownAndUpAreLogged(t *testing.T) {
 	h := newTestHandler(t, events)
 	getBody(h, "POST", "/admin/down")
 	getBody(h, "POST", "/admin/up")
-	recent := events.Recent(10)
-	if len(recent) != 2 || recent[0].Kind != eventlog.KindNode ||
-		recent[1].Kind != eventlog.KindNode {
+	// /admin/up also starts a recovery, which logs RECOVERY events into the same log.
+	var recent []eventlog.Event
+	for _, event := range events.Recent(10) {
+		if event.Kind == eventlog.KindNode {
+			recent = append(recent, event)
+		}
+	}
+	if len(recent) != 2 {
 		t.Fatalf("expected two NODE events, got %+v", recent)
 	}
 	if !strings.Contains(recent[1].Message, "DOWN") || !strings.Contains(recent[0].Message, "UP") {

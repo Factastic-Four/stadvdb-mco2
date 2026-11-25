@@ -33,8 +33,8 @@ func caseIDsOf(list []Case) []string {
 
 func TestGivenCases_WhenListing_ThenEveryOneIsImplementedInTheTestPlanOrder(t *testing.T) {
 	all := cases()
-	if len(all) != 29 {
-		t.Fatalf("got %d cases, want 29", len(all))
+	if len(all) != 37 {
+		t.Fatalf("got %d cases, want 37", len(all))
 	}
 	for _, current := range all {
 		if current.Run == nil {
@@ -43,14 +43,15 @@ func TestGivenCases_WhenListing_ThenEveryOneIsImplementedInTheTestPlanOrder(t *t
 	}
 	if all[0].ID != "C1-RU" || all[19].ID != "F8" || all[20].ID != "F9" ||
 		all[21].ID != "A1-RC" || all[24].ID != "A2-RR" ||
-		all[25].ID != "C2R-RU" || all[28].ID != "C2R-SER" {
+		all[25].ID != "C2R-RU" || all[28].ID != "C2R-SER" ||
+		all[29].ID != "V1-RU" || all[33].ID != "V1L-RU" || all[36].ID != "V1L-SER" {
 		t.Errorf("unexpected order: %v", caseIDsOf(all))
 	}
 }
 
 func TestSelectCases(t *testing.T) {
 	all := cases()
-	if got, err := selectCases(all, ""); err != nil || len(got) != 29 {
+	if got, err := selectCases(all, ""); err != nil || len(got) != 37 {
 		t.Errorf("empty -only: %d cases, %v", len(got), err)
 	}
 	got, err := selectCases(all, " F1 , C3-SER,C1-RU,C1-RU ")
@@ -279,13 +280,14 @@ func TestCSVHasTheExpectedHeaderAndFlattenedRow(t *testing.T) {
 		t.Fatalf("got %d rows, %v", len(rows), err)
 	}
 	wantHeader := "case_id,kind,name,isolation,run,started,duration,duration_ms,outcome,detail," +
-		"deadlocks,lock_timeouts,values_seen,final_values,versions_by_node,converged,notes"
+		"deadlocks,lock_timeouts,values_seen,final_values,versions_by_node,converged,notes," +
+		"tps_all,tps_writes,reads,writes,errors_1213,errors_1205,total_409,other_errors,pending_at_stop,drain_ms"
 	if strings.Join(rows[0], ",") != wantHeader {
 		t.Errorf("header: %s", strings.Join(rows[0], ","))
 	}
 	want := []string{"C2-RC", "concurrency", "read + write", "READ COMMITTED", "3",
 		"2025-07-04T10:00:00Z", "1.5s", "1500", "FAIL", "saw 99, wanted 10", "2", "1",
-		"10 | 99", "central=99", "central:5=2", "true", "first"}
+		"10 | 99", "central=99", "central:5=2", "true", "first", "", "", "", "", "", "", "", "", "", ""}
 	if !reflect.DeepEqual(rows[1], want) {
 		t.Errorf("row:\n got %q\nwant %q", rows[1], want)
 	}

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -34,6 +35,8 @@ type Server struct {
 	lister Lister
 	peers  Peers
 	cases  caseHost
+	// recoveries tracks the recovery runs started by /admin/up.
+	recoveries sync.WaitGroup
 }
 
 const logPanelSize = 50
@@ -242,7 +245,7 @@ func (s *Server) adminSetDown(down bool) http.HandlerFunc {
 		s.events.Add(eventlog.KindNode, downMessage(down))
 
 		if !down {
-			go s.runRecovery()
+			s.recoveries.Go(s.runRecovery)
 		}
 		if r.Header.Get("HX-Request") != "" {
 			s.render(w, "status", s.status(r.Context()))

@@ -20,6 +20,7 @@ import (
 )
 
 const (
+	slowNote      = "slow: 20 s of load, then replication drains"
 	tripsPageSize = 10
 	updatedLayout = "01-02 15:04:05"
 )
@@ -30,6 +31,8 @@ var (
 	failureCases  = []string{"F1", "F2", "F3", "F4"}
 	ablationCases = []string{"A1-RC", "A1-RR", "A2-RC", "A2-RR"}
 	repeatCases   = []string{"C2R-RU", "C2R-RC", "C2R-RR", "C2R-SER"}
+	loadCases     = []string{"V1-RU", "V1-RC", "V1-RR", "V1-SER"}
+	unlockedCases = []string{"V1L-RU", "V1L-RC", "V1L-RR", "V1L-SER"}
 
 	concurrencyLabels = []string{"Reads", "Read + write", "Write + write"}
 )
@@ -136,6 +139,8 @@ func caseGroups() []caseGroup {
 		caseGroup{Label: "Failures", IDs: caserun.DatabaseCases(), Note: "needs direct database access"},
 		caseGroup{Label: "Lock ablation", IDs: ablationCases},
 		caseGroup{Label: "Repeatable read", IDs: repeatCases},
+		caseGroup{Label: "Load", IDs: loadCases, Note: slowNote},
+		caseGroup{Label: "Load, lock=false", IDs: unlockedCases, Note: slowNote},
 	)
 }
 

@@ -163,6 +163,18 @@ func (c *Client) Update(
 	return c.tripCall(ctx, nodeURL, tripID, "update", isolation, holdMS, fields)
 }
 
+// UpdateWithLock updates a trip with no hold and says whether the node takes the row lock.
+func (c *Client) UpdateWithLock(
+	ctx context.Context, nodeURL string, tripID int64, isolation string, lock bool,
+	fields map[string]any,
+) Response {
+	if err := checkCall(tripID, isolation, 0); err != nil {
+		return Response{Error: err.Error()}
+	}
+	path := fmt.Sprintf("/api/trips/%d/update%s&lock=%t", tripID, tripQuery(isolation, 0), lock)
+	return c.call(ctx, nodeURL, http.MethodPost, path, fields)
+}
+
 func (c *Client) Delete(
 	ctx context.Context, nodeURL string, tripID int64, isolation string, holdMS int,
 ) Response {

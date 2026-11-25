@@ -349,15 +349,19 @@ func TestInsertSuccessReturns201AndDerivesTheMonth(t *testing.T) {
 	}
 }
 
-func TestInsertPassesAClientTripID(t *testing.T) {
+func TestInsertRejectsAClientTripID(t *testing.T) {
 	store := &fakeStore{trip: sampleTrip()}
 	h := newTripAPI(t, store, "RC")
-	body := strings.Replace(validInsert, `{`, `{"trip_id":900,`, 1)
-	if rec := send(h, "POST", "/api/trips", body); rec.Code != http.StatusCreated {
-		t.Fatalf("got %d %s", rec.Code, rec.Body.String())
+	for _, value := range []string{"900", "-1", "0", "null", `"900"`} {
+		body := strings.Replace(validInsert, `{`, `{"trip_id":`+value+`,`, 1)
+		rec := send(h, "POST", "/api/trips", body)
+		if rec.Code != http.StatusBadRequest ||
+			decode(t, rec)["error"] != "trip_id is chosen by the node" {
+			t.Errorf("trip_id %s: got %d %s", value, rec.Code, rec.Body.String())
+		}
 	}
-	if store.gotTrip.TripID != 900 {
-		t.Errorf("trip id %d was not passed on", store.gotTrip.TripID)
+	if store.calls != 0 {
+		t.Errorf("the store was called %d times", store.calls)
 	}
 }
 

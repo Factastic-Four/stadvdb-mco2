@@ -174,6 +174,10 @@ func readInsertTrip(w http.ResponseWriter, r *http.Request) (txn.Trip, bool) {
 		writeBodyError(w, err)
 		return txn.Trip{}, false
 	}
+	if err := rejectFields(body, []string{"trip_id"}, "is chosen by the node"); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return txn.Trip{}, false
+	}
 	var request InsertRequest
 	if err := decodeStrict(body, &request); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())

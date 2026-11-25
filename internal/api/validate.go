@@ -112,13 +112,18 @@ func decodeStrict(body []byte, target any) error {
 }
 
 func rejectProtectedFields(body []byte) error {
+	return rejectFields(body, protectedFields,
+		"cannot be changed: it decides which fragment owns the trip")
+}
+
+func rejectFields(body []byte, names []string, reason string) error {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(body, &fields); err != nil {
 		return fmt.Errorf("invalid JSON body: %w", err)
 	}
-	for _, name := range protectedFields {
+	for _, name := range names {
 		if _, found := fields[name]; found {
-			return fmt.Errorf("%s cannot be changed: it decides which fragment owns the trip", name)
+			return fmt.Errorf("%s %s", name, reason)
 		}
 	}
 	return nil
@@ -194,17 +199,6 @@ func (req InsertRequest) toTrip() (txn.Trip, error) {
 		FareAmount:     *req.FareAmount,
 		PickupMonth:    int(pickup.Month()),
 	}
-	return withOptionalID(trip, req.TripID)
-}
-
-func withOptionalID(trip txn.Trip, id *int64) (txn.Trip, error) {
-	if id == nil {
-		return trip, nil
-	}
-	if *id < 1 {
-		return txn.Trip{}, fmt.Errorf("trip_id must be a positive integer, got %d", *id)
-	}
-	trip.TripID = *id
 	return trip, nil
 }
 

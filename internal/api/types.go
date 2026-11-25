@@ -8,7 +8,6 @@ import (
 const timestampLayout = "2006-01-02 15:04:05.000000"
 
 type InsertRequest struct {
-	TripID         *int64   `json:"trip_id"`
 	TaxiType       *int     `json:"taxi_type"`
 	PickupDatetime *string  `json:"pickup_datetime"`
 	PULocationID   *int     `json:"pu_location_id"`

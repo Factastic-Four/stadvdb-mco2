@@ -332,6 +332,26 @@ func TestUpdateSuccessPassesOnlyTheGivenFields(t *testing.T) {
 	}
 }
 
+func TestUpdateWithBothFareFieldsGives400(t *testing.T) {
+	store := &fakeStore{trip: sampleTrip()}
+	h := newTripAPI(t, store, "RC")
+	rec := send(h, "POST", "/api/trips/42/update", `{"fare_amount":1,"fare_delta":2}`)
+	if rec.Code != http.StatusBadRequest ||
+		decode(t, rec)["error"] != "send fare_amount or fare_delta, not both" || store.calls != 0 {
+		t.Errorf("got %d %s, store calls %d", rec.Code, rec.Body.String(), store.calls)
+	}
+}
+
+func TestUpdatePassesAFareDeltaOn(t *testing.T) {
+	store := &fakeStore{trip: sampleTrip()}
+	rec := send(newTripAPI(t, store, "RC"), "POST", "/api/trips/42/update", `{"fare_delta":-2.5}`)
+	fields := store.gotFields
+	if rec.Code != http.StatusOK || fields.FareDelta == nil || *fields.FareDelta != -2.5 ||
+		fields.FareAmount != nil {
+		t.Errorf("got %d, fields %+v", rec.Code, fields)
+	}
+}
+
 func TestInsertSuccessReturns201AndDerivesTheMonth(t *testing.T) {
 	store := &fakeStore{trip: sampleTrip()}
 	h := newTripAPI(t, store, "RC")

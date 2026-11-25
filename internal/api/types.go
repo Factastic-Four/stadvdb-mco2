@@ -18,6 +18,7 @@ type UpdateRequest struct {
 	TaxiType     *int     `json:"taxi_type"`
 	PULocationID *int     `json:"pu_location_id"`
 	FareAmount   *float64 `json:"fare_amount"`
+	FareDelta    *float64 `json:"fare_delta"`
 }
 
 type TripJSON struct {

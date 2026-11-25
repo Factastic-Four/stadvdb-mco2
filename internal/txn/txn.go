@@ -40,8 +40,12 @@ func Update(
 	if err := errors.Join(validate(opts, tripID), fields.check()); err != nil {
 		return Trip{}, err
 	}
+	runOpts := opts
+	if fields.FareDelta != nil {
+		runOpts.Hold = 0
+	}
 	var trip Trip
-	err := run(ctx, d, "update", opts, func(tx *sql.Tx) (err error) {
+	err := run(ctx, d, "update", runOpts, func(tx *sql.Tx) (err error) {
 		trip, err = updateBody(ctx, tx, opts, tripID, fields)
 		return err
 	})

@@ -90,7 +90,7 @@ func cases() []Case {
 			Run: failureCase(f.id),
 		})
 	}
-	return all
+	return append(all, ablationCases()...)
 }
 
 func shortLevel(level string) string {

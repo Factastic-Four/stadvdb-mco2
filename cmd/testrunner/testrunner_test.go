@@ -6,6 +6,9 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -14,7 +17,9 @@ import (
 	"testing"
 	"time"
 
+	"stadvdb-mco2/internal/config"
 	"stadvdb-mco2/internal/harness"
+	"stadvdb-mco2/internal/peer"
 )
 
 func caseIDsOf(list []Case) []string {
@@ -27,8 +32,8 @@ func caseIDsOf(list []Case) []string {
 
 func TestOnlyC1AndC2StayUnimplemented(t *testing.T) {
 	all := cases()
-	if len(all) != 16 {
-		t.Fatalf("got %d cases, want 16", len(all))
+	if len(all) != 20 {
+		t.Fatalf("got %d cases, want 20", len(all))
 	}
 	for _, c := range all {
 		if !strings.HasPrefix(c.ID, "C1-") && !strings.HasPrefix(c.ID, "C2-") {
@@ -38,14 +43,15 @@ func TestOnlyC1AndC2StayUnimplemented(t *testing.T) {
 			t.Errorf("%s returned %v", c.ID, err)
 		}
 	}
-	if all[0].ID != "C1-RU" || all[15].ID != "F4" {
+	if all[0].ID != "C1-RU" || all[15].ID != "F4" ||
+		all[16].ID != "A1-RC" || all[19].ID != "A2-RR" {
 		t.Errorf("unexpected order: %v", caseIDsOf(all))
 	}
 }
 
 func TestSelectCases(t *testing.T) {
 	all := cases()
-	if got, err := selectCases(all, ""); err != nil || len(got) != 16 {
+	if got, err := selectCases(all, ""); err != nil || len(got) != 20 {
 		t.Errorf("empty -only: %d cases, %v", len(got), err)
 	}
 	got, err := selectCases(all, " F1 , C3-SER,C1-RU,C1-RU ")
@@ -175,6 +181,30 @@ func TestRecorderIsSafeForConcurrentUse(t *testing.T) {
 	rec.apply(&result)
 	if len(result.ValuesSeen) != 1000 || result.Deadlocks != 1000 {
 		t.Errorf("got %d values, %d deadlocks", len(result.ValuesSeen), result.Deadlocks)
+	}
+}
+
+func TestAblationWriteSendsTheLockChoice(t *testing.T) {
+	var queries []url.Values
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		queries = append(queries, r.URL.Query())
+		w.Write([]byte(`{"version":2}`))
+	}))
+	defer server.Close()
+	a := &ablation{
+		session: newSession(context.Background(), Env{CentralURL: server.URL}, newRecorder(),
+			"READ COMMITTED"),
+		client: peer.NewClient(config.Config{}),
+	}
+	for _, lock := range []bool{true, false} {
+		a.lock = lock
+		if response := a.write(5, map[string]any{"fare_amount": 1}); !response.OK() {
+			t.Fatalf("write failed: %+v", response)
+		}
+	}
+	if len(queries) != 2 || queries[0].Get("lock") != "true" || queries[1].Get("lock") != "false" ||
+		queries[1].Get("isolation") != "READ COMMITTED" {
+		t.Errorf("got %v", queries)
 	}
 }
 

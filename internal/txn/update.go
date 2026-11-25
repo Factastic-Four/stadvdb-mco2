@@ -5,11 +5,21 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 
 	"stadvdb-mco2/internal/db"
 	"stadvdb-mco2/internal/replication"
 )
+
+const MaxFare = 99999999.99
+
+func CheckFare(value float64) error {
+	if value < 0 || value > MaxFare {
+		return fmt.Errorf("fare_amount must be from 0 to %.2f, got %v", MaxFare, value)
+	}
+	return nil
+}
 
 type assignment struct {
 	column string
@@ -32,8 +42,12 @@ func (f UpdateFields) assignments() []assignment {
 }
 
 func (f UpdateFields) check() error {
-	if len(f.assignments()) == 0 {
-		return invalid("nothing to update: set taxi_type, pu_location_id or fare_amount")
+	if f.FareAmount != nil && f.FareDelta != nil {
+		return invalid("set fare_amount or fare_delta, not both")
+	}
+	if len(f.assignments()) == 0 && f.FareDelta == nil {
+		return invalid(
+			"nothing to update: set taxi_type, pu_location_id, fare_amount or fare_delta")
 	}
 
 	return nil
@@ -54,7 +68,14 @@ func updateStatement(tripID int64, fields UpdateFields) (string, []any) {
 func updateBody(
 	ctx context.Context, tx *sql.Tx, opts Options, tripID int64, fields UpdateFields,
 ) (Trip, error) {
-	if opts.Lock {
+	switch {
+	case fields.FareDelta != nil:
+		resolved, err := resolveDelta(ctx, tx, opts, tripID, fields)
+		if err != nil {
+			return Trip{}, err
+		}
+		fields = resolved
+	case opts.Lock:
 		if _, err := selectTrip(ctx, tx, tripID, true); err != nil {
 			return Trip{}, err
 		}
@@ -88,6 +109,21 @@ func updateBody(
 	}
 
 	return trip, nil
+}
+
+func resolveDelta(
+	ctx context.Context, tx *sql.Tx, opts Options, tripID int64, fields UpdateFields,
+) (UpdateFields, error) {
+	trip, err := selectTrip(ctx, tx, tripID, opts.Lock)
+	if err != nil {
+		return fields, err
+	}
+	fare := math.Round((trip.FareAmount+*fields.FareDelta)*100) / 100
+	if err := CheckFare(fare); err != nil {
+		return fields, invalid("%v", err)
+	}
+	fields.FareAmount, fields.FareDelta = &fare, nil
+	return fields, hold(ctx, opts.Hold)
 }
 
 func applyUpdate(ctx context.Context, tx *sql.Tx, tripID int64, fields UpdateFields) error {

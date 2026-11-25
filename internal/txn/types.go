@@ -33,4 +33,5 @@ type UpdateFields struct {
 	TaxiType     *int
 	PULocationID *int
 	FareAmount   *float64
+	FareDelta    *float64
 }

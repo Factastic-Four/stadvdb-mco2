@@ -21,7 +21,6 @@ const (
 	maxBodyBytes  = 16 << 10
 	maxHoldMS     = 10000
 	maxLocationID = 32767
-	maxFareAmount = 99999999.99
 )
 
 var (
@@ -143,13 +142,6 @@ func checkLocation(value int) error {
 	return nil
 }
 
-func checkFare(value float64) error {
-	if value < 0 || value > maxFareAmount {
-		return fmt.Errorf("fare_amount must be from 0 to %.2f, got %v", maxFareAmount, value)
-	}
-	return nil
-}
-
 func parsePickup(text string) (time.Time, error) {
 	pickup, err := time.Parse(sample.TimeLayout, text)
 	if err != nil {
@@ -186,7 +178,8 @@ func (req InsertRequest) toTrip() (txn.Trip, error) {
 		return txn.Trip{}, err
 	}
 	for _, check := range []error{
-		checkTaxiType(*req.TaxiType), checkLocation(*req.PULocationID), checkFare(*req.FareAmount),
+		checkTaxiType(*req.TaxiType), checkLocation(*req.PULocationID),
+		txn.CheckFare(*req.FareAmount),
 	} {
 		if check != nil {
 			return txn.Trip{}, check
@@ -203,15 +196,20 @@ func (req InsertRequest) toTrip() (txn.Trip, error) {
 }
 
 func (req UpdateRequest) toFields() (txn.UpdateFields, error) {
-	if req.TaxiType == nil && req.PULocationID == nil && req.FareAmount == nil {
+	if req.FareAmount != nil && req.FareDelta != nil {
+		return txn.UpdateFields{}, errors.New("send fare_amount or fare_delta, not both")
+	}
+	if req.TaxiType == nil && req.PULocationID == nil &&
+		req.FareAmount == nil && req.FareDelta == nil {
 		return txn.UpdateFields{}, errors.New(
-			"nothing to update: send taxi_type, pu_location_id or fare_amount")
+			"nothing to update: send taxi_type, pu_location_id, fare_amount or fare_delta")
 	}
 	if err := req.check(); err != nil {
 		return txn.UpdateFields{}, err
 	}
 	return txn.UpdateFields{
-		TaxiType: req.TaxiType, PULocationID: req.PULocationID, FareAmount: req.FareAmount,
+		TaxiType: req.TaxiType, PULocationID: req.PULocationID,
+		FareAmount: req.FareAmount, FareDelta: req.FareDelta,
 	}, nil
 }
 
@@ -227,7 +225,7 @@ func (req UpdateRequest) check() error {
 		}
 	}
 	if req.FareAmount != nil {
-		return checkFare(*req.FareAmount)
+		return txn.CheckFare(*req.FareAmount)
 	}
 	return nil
 }

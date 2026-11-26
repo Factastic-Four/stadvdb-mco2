@@ -36,18 +36,52 @@ before the report is written.
 - Details: ALGORITHMS.md section A.
 
 ## 3. Isolation level choice
-- **Status: OPEN (decide from the test results).**
-- One lock method at every level. A write takes an exclusive row lock first
-  (`FOR UPDATE`). The level is the only thing that changes between runs.
-- The session lock wait is 5 seconds.
-- Main test: cases C1, C2 and C3 at 4 levels (RU, RC, RR, SER). That gives 12
-  combinations, with at least 3 runs each.
-- Lock ablation: a small separate test at RC and RR only. Run the write path
-  with and without the lock. In one variant, the node computes the fare from
-  its own read, using fare_delta. Record whether an update is lost.
-- Choose the default level from the 12-combination results. Weigh anomalies,
-  conflicts and throughput. Justify it in the report.
-- Details: ALGORITHMS.md section C (C.1, C.2, C.3 and C.13).
+
+**The default isolation level is READ COMMITTED (RC).** It prevents dirty reads without making readers wait for writers. The stricter levels add guarantees that current requests do not need (REPEATABLE READ) or add waiting and deadlocks (SERIALIZABLE).
+
+### Test results
+
+| Level | Read during an uncommitted write (C2) | Two reads in one transaction (C2R) | Lost updates, row lock on (V1) | Lost updates, row lock off (V1L) | Deadlocks (V1L) |
+|---|---|---|---|---|---|
+| READ UNCOMMITTED | Saw uncommitted data, no wait | Differed; writer did not wait | 32.6% | 40.7% | 0 |
+| READ COMMITTED | Saw the old row, no wait | Differed; writer did not wait | 32.1% | 55.4% | 0 |
+| REPEATABLE READ | Saw the old row, no wait | Matched; writer did not wait | 32.6% | 55.8% | 0 |
+| SERIALIZABLE | Waited about 2 s, then saw the committed result | Matched; writer waited about 2 s | 32.0% | 36.1% | 708 |
+
+Each case ran 3 times per level. C2 results describe the readers on central and frag3 (12 reads per level); frag2 read its own copy without waiting. Lost updates are a share of committed writes, pooled over the 3 runs.
+
+### Why READ COMMITTED
+
+- **Reads:** no read saw uncommitted data or waited for a writer.
+- **Local writes:** every write locks its row with `FOR UPDATE`. In case A2, two concurrent fare increases lost no update with the lock on (4 of 4 runs) and lost one with it off (4 of 4 runs). REPEATABLE READ gave the same results. In case A1, updates to different columns lost nothing with or without the lock.
+- **Repeated reads:** no current request depends on two plain reads of a row matching.
+- **Replication:** the receiver runs at RC to avoid gap locks (ALGORITHMS C.12). This is a design argument that the tests do not compare across levels.
+
+### Why not the other levels
+
+- **READ UNCOMMITTED:** readers saw changes before they were committed.
+- **REPEATABLE READ:** it keeps repeated reads consistent without delaying the writer, which RC cannot do. Current requests do not need this, and it did not reduce lost updates in V1, V1L or the ablation.
+- **SERIALIZABLE:** readers waited in C2 and the writer waited in C2R. V1L had 708 deadlocks (7.1% of write attempts). It lost fewer updates than RC with the lock off, but normal writes keep the lock on, where the levels performed about the same.
+
+### Write conflicts
+
+In case C3, all four levels passed and converged, with no deadlocks and one intentional lock timeout each (1 run per level). When central and a fragment updated the same row, central's write survived.
+
+### Limitations
+
+- No level prevents lost updates across nodes. Under V1 load, about 32% of committed writes were lost at every level with the row lock on. The design resolves differing copies by version, and central wins ties (ALGORITHMS C.10). V1 does not isolate how much of the loss comes from this.
+- Throughput varied too much between runs to rank the levels.
+- Revisit this choice if a transaction is added that must read the same data more than once.
+
+### Sources
+
+Result files in `results/`:
+
+- C2: `20261125-205915.json`
+- C2R: `20261125-211248.json`
+- V1 and V1L: `20261125-213442.json`
+- A1 and A2: `20261125-132817.json` (3 runs) and `20261125-204824.json` (1 run)
+- C3: `20261125-204824.json`
 
 ## 4. Data transparency
 - **Status: DECIDED.**

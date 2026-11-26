@@ -1,0 +1,530 @@
+[
+  {
+    "case_id": "A1-RC",
+    "kind": "ablation",
+    "name": "two updates, lock on and off",
+    "isolation": "READ COMMITTED",
+    "run": 1,
+    "started": "2026-11-25T13:28:17.5608+08:00",
+    "duration": "8.642452459s",
+    "outcome": "PASS",
+    "duration_ms": 8642,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "RC lock=on write A: status=200 version=3 duration=4021ms fare=21.50",
+      "RC lock=on write B: status=200 version=2 duration=2010ms fare=10.00",
+      "RC lock=off write A: status=200 version=3 duration=4020ms fare=21.50",
+      "RC lock=off write B: status=200 version=2 duration=2010ms fare=10.00"
+    ],
+    "final_values": {
+      "RC lock=off central": "version=3 fare=21.50",
+      "RC lock=off frag2": "version=3 fare=21.50",
+      "RC lock=on central": "version=3 fare=21.50",
+      "RC lock=on frag2": "version=3 fare=21.50",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000393": 3,
+        "1000000394": 3
+      },
+      "frag2": {
+        "1000000393": 3,
+        "1000000394": 3
+      }
+    },
+    "converged": true,
+    "notes": [
+      "RC lock=on: fare=21.50 location=200 version=3 deadlocks=0 lock_timeouts=0 lost=false",
+      "RC lock=off: fare=21.50 location=200 version=3 deadlocks=0 lock_timeouts=0 lost=false",
+      "committed 6 write transactions in 8.6 s (0.70 per second)"
+    ]
+  },
+  {
+    "case_id": "A1-RC",
+    "kind": "ablation",
+    "name": "two updates, lock on and off",
+    "isolation": "READ COMMITTED",
+    "run": 2,
+    "started": "2026-11-25T13:28:26.203215+08:00",
+    "duration": "8.550688416s",
+    "outcome": "PASS",
+    "duration_ms": 8550,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "RC lock=on write A: status=200 version=3 duration=4027ms fare=21.50",
+      "RC lock=on write B: status=200 version=2 duration=2015ms fare=10.00",
+      "RC lock=off write A: status=200 version=3 duration=4039ms fare=21.50",
+      "RC lock=off write B: status=200 version=2 duration=2013ms fare=10.00"
+    ],
+    "final_values": {
+      "RC lock=off central": "version=3 fare=21.50",
+      "RC lock=off frag2": "version=3 fare=21.50",
+      "RC lock=on central": "version=3 fare=21.50",
+      "RC lock=on frag2": "version=3 fare=21.50",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000395": 3,
+        "1000000396": 3
+      },
+      "frag2": {
+        "1000000395": 3,
+        "1000000396": 3
+      }
+    },
+    "converged": true,
+    "notes": [
+      "RC lock=on: fare=21.50 location=200 version=3 deadlocks=0 lock_timeouts=0 lost=false",
+      "RC lock=off: fare=21.50 location=200 version=3 deadlocks=0 lock_timeouts=0 lost=false",
+      "committed 6 write transactions in 8.5 s (0.71 per second)"
+    ]
+  },
+  {
+    "case_id": "A1-RC",
+    "kind": "ablation",
+    "name": "two updates, lock on and off",
+    "isolation": "READ COMMITTED",
+    "run": 3,
+    "started": "2026-11-25T13:28:34.754017+08:00",
+    "duration": "8.599623667s",
+    "outcome": "PASS",
+    "duration_ms": 8599,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "RC lock=on write A: status=200 version=3 duration=4022ms fare=21.50",
+      "RC lock=on write B: status=200 version=2 duration=2012ms fare=10.00",
+      "RC lock=off write A: status=200 version=3 duration=4034ms fare=21.50",
+      "RC lock=off write B: status=200 version=2 duration=2014ms fare=10.00"
+    ],
+    "final_values": {
+      "RC lock=off central": "version=3 fare=21.50",
+      "RC lock=off frag2": "version=3 fare=21.50",
+      "RC lock=on central": "version=3 fare=21.50",
+      "RC lock=on frag2": "version=3 fare=21.50",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000397": 3,
+        "1000000398": 3
+      },
+      "frag2": {
+        "1000000397": 3,
+        "1000000398": 3
+      }
+    },
+    "converged": true,
+    "notes": [
+      "RC lock=on: fare=21.50 location=200 version=3 deadlocks=0 lock_timeouts=0 lost=false",
+      "RC lock=off: fare=21.50 location=200 version=3 deadlocks=0 lock_timeouts=0 lost=false",
+      "committed 6 write transactions in 8.5 s (0.70 per second)"
+    ]
+  },
+  {
+    "case_id": "A1-RR",
+    "kind": "ablation",
+    "name": "two updates, lock on and off",
+    "isolation": "REPEATABLE READ",
+    "run": 1,
+    "started": "2026-11-25T13:28:43.353753+08:00",
+    "duration": "8.514966166s",
+    "outcome": "PASS",
+    "duration_ms": 8514,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "RR lock=on write A: status=200 version=2 duration=2010ms fare=21.50",
+      "RR lock=on write B: status=200 version=3 duration=4020ms fare=21.50",
+      "RR lock=off write A: status=200 version=3 duration=4018ms fare=21.50",
+      "RR lock=off write B: status=200 version=2 duration=2010ms fare=10.00"
+    ],
+    "final_values": {
+      "RR lock=off central": "version=3 fare=21.50",
+      "RR lock=off frag2": "version=3 fare=21.50",
+      "RR lock=on central": "version=3 fare=21.50",
+      "RR lock=on frag2": "version=3 fare=21.50",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000399": 3,
+        "1000000400": 3
+      },
+      "frag2": {
+        "1000000399": 3,
+        "1000000400": 3
+      }
+    },
+    "converged": true,
+    "notes": [
+      "RR lock=on: fare=21.50 location=200 version=3 deadlocks=0 lock_timeouts=0 lost=false",
+      "RR lock=off: fare=21.50 location=200 version=3 deadlocks=0 lock_timeouts=0 lost=false",
+      "committed 6 write transactions in 8.4 s (0.71 per second)"
+    ]
+  },
+  {
+    "case_id": "A1-RR",
+    "kind": "ablation",
+    "name": "two updates, lock on and off",
+    "isolation": "REPEATABLE READ",
+    "run": 2,
+    "started": "2026-11-25T13:28:51.869395+08:00",
+    "duration": "8.552386833s",
+    "outcome": "PASS",
+    "duration_ms": 8552,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "RR lock=on write A: status=200 version=3 duration=4018ms fare=21.50",
+      "RR lock=on write B: status=200 version=2 duration=2007ms fare=10.00",
+      "RR lock=off write A: status=200 version=3 duration=4028ms fare=21.50",
+      "RR lock=off write B: status=200 version=2 duration=2016ms fare=10.00"
+    ],
+    "final_values": {
+      "RR lock=off central": "version=3 fare=21.50",
+      "RR lock=off frag2": "version=3 fare=21.50",
+      "RR lock=on central": "version=3 fare=21.50",
+      "RR lock=on frag2": "version=3 fare=21.50",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000401": 3,
+        "1000000402": 3
+      },
+      "frag2": {
+        "1000000401": 3,
+        "1000000402": 3
+      }
+    },
+    "converged": true,
+    "notes": [
+      "RR lock=on: fare=21.50 location=200 version=3 deadlocks=0 lock_timeouts=0 lost=false",
+      "RR lock=off: fare=21.50 location=200 version=3 deadlocks=0 lock_timeouts=0 lost=false",
+      "committed 6 write transactions in 8.5 s (0.71 per second)"
+    ]
+  },
+  {
+    "case_id": "A1-RR",
+    "kind": "ablation",
+    "name": "two updates, lock on and off",
+    "isolation": "REPEATABLE READ",
+    "run": 3,
+    "started": "2026-11-25T13:29:00.421903+08:00",
+    "duration": "8.529286458s",
+    "outcome": "PASS",
+    "duration_ms": 8529,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "RR lock=on write A: status=200 version=2 duration=2005ms fare=21.50",
+      "RR lock=on write B: status=200 version=3 duration=4012ms fare=21.50",
+      "RR lock=off write A: status=200 version=3 duration=4023ms fare=21.50",
+      "RR lock=off write B: status=200 version=2 duration=2011ms fare=10.00"
+    ],
+    "final_values": {
+      "RR lock=off central": "version=3 fare=21.50",
+      "RR lock=off frag2": "version=3 fare=21.50",
+      "RR lock=on central": "version=3 fare=21.50",
+      "RR lock=on frag2": "version=3 fare=21.50",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000403": 3,
+        "1000000404": 3
+      },
+      "frag2": {
+        "1000000403": 3,
+        "1000000404": 3
+      }
+    },
+    "converged": true,
+    "notes": [
+      "RR lock=on: fare=21.50 location=200 version=3 deadlocks=0 lock_timeouts=0 lost=false",
+      "RR lock=off: fare=21.50 location=200 version=3 deadlocks=0 lock_timeouts=0 lost=false",
+      "committed 6 write transactions in 8.5 s (0.71 per second)"
+    ]
+  },
+  {
+    "case_id": "A2-RC",
+    "kind": "ablation",
+    "name": "two fare deltas, lock on and off",
+    "isolation": "READ COMMITTED",
+    "run": 1,
+    "started": "2026-11-25T13:29:08.951947+08:00",
+    "duration": "6.516072958s",
+    "outcome": "PASS",
+    "duration_ms": 6516,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "RC lock=on write A: status=200 version=3 duration=4025ms fare=22.00",
+      "RC lock=on write B: status=200 version=2 duration=2012ms fare=17.00",
+      "RC lock=on: want fare=22.00, got 22.00",
+      "RC lock=off write A: status=200 version=3 duration=2016ms fare=15.00",
+      "RC lock=off write B: status=200 version=2 duration=2011ms fare=17.00",
+      "RC lock=off: want fare=22.00, got 15.00"
+    ],
+    "final_values": {
+      "RC lock=off central": "version=3 fare=15.00",
+      "RC lock=off frag2": "version=3 fare=15.00",
+      "RC lock=on central": "version=3 fare=22.00",
+      "RC lock=on frag2": "version=3 fare=22.00",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000405": 3,
+        "1000000406": 3
+      },
+      "frag2": {
+        "1000000405": 3,
+        "1000000406": 3
+      }
+    },
+    "converged": true,
+    "notes": [
+      "RC lock=on: fare=22.00 location=100 version=3 deadlocks=0 lock_timeouts=0 lost=false",
+      "RC lock=off: fare=15.00 location=100 version=3 deadlocks=0 lock_timeouts=0 lost=true",
+      "committed 6 write transactions in 6.5 s (0.93 per second)"
+    ]
+  },
+  {
+    "case_id": "A2-RC",
+    "kind": "ablation",
+    "name": "two fare deltas, lock on and off",
+    "isolation": "READ COMMITTED",
+    "run": 2,
+    "started": "2026-11-25T13:29:15.468138+08:00",
+    "duration": "6.521167375s",
+    "outcome": "PASS",
+    "duration_ms": 6521,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "RC lock=on write A: status=200 version=3 duration=4029ms fare=22.00",
+      "RC lock=on write B: status=200 version=2 duration=2018ms fare=17.00",
+      "RC lock=on: want fare=22.00, got 22.00",
+      "RC lock=off write A: status=200 version=3 duration=2021ms fare=15.00",
+      "RC lock=off write B: status=200 version=2 duration=2014ms fare=17.00",
+      "RC lock=off: want fare=22.00, got 15.00"
+    ],
+    "final_values": {
+      "RC lock=off central": "version=3 fare=15.00",
+      "RC lock=off frag2": "version=3 fare=15.00",
+      "RC lock=on central": "version=3 fare=22.00",
+      "RC lock=on frag2": "version=3 fare=22.00",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000407": 3,
+        "1000000408": 3
+      },
+      "frag2": {
+        "1000000407": 3,
+        "1000000408": 3
+      }
+    },
+    "converged": true,
+    "notes": [
+      "RC lock=on: fare=22.00 location=100 version=3 deadlocks=0 lock_timeouts=0 lost=false",
+      "RC lock=off: fare=15.00 location=100 version=3 deadlocks=0 lock_timeouts=0 lost=true",
+      "committed 6 write transactions in 6.5 s (0.93 per second)"
+    ]
+  },
+  {
+    "case_id": "A2-RC",
+    "kind": "ablation",
+    "name": "two fare deltas, lock on and off",
+    "isolation": "READ COMMITTED",
+    "run": 3,
+    "started": "2026-11-25T13:29:21.989951+08:00",
+    "duration": "6.469257542s",
+    "outcome": "PASS",
+    "duration_ms": 6469,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "RC lock=on write A: status=200 version=2 duration=2009ms fare=15.00",
+      "RC lock=on write B: status=200 version=3 duration=4015ms fare=22.00",
+      "RC lock=on: want fare=22.00, got 22.00",
+      "RC lock=off write A: status=200 version=3 duration=2019ms fare=15.00",
+      "RC lock=off write B: status=200 version=2 duration=2013ms fare=17.00",
+      "RC lock=off: want fare=22.00, got 15.00"
+    ],
+    "final_values": {
+      "RC lock=off central": "version=3 fare=15.00",
+      "RC lock=off frag2": "version=3 fare=15.00",
+      "RC lock=on central": "version=3 fare=22.00",
+      "RC lock=on frag2": "version=3 fare=22.00",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000409": 3,
+        "1000000410": 3
+      },
+      "frag2": {
+        "1000000409": 3,
+        "1000000410": 3
+      }
+    },
+    "converged": true,
+    "notes": [
+      "RC lock=on: fare=22.00 location=100 version=3 deadlocks=0 lock_timeouts=0 lost=false",
+      "RC lock=off: fare=15.00 location=100 version=3 deadlocks=0 lock_timeouts=0 lost=true",
+      "committed 6 write transactions in 6.4 s (0.94 per second)"
+    ]
+  },
+  {
+    "case_id": "A2-RR",
+    "kind": "ablation",
+    "name": "two fare deltas, lock on and off",
+    "isolation": "REPEATABLE READ",
+    "run": 1,
+    "started": "2026-11-25T13:29:28.459855+08:00",
+    "duration": "6.518663625s",
+    "outcome": "PASS",
+    "duration_ms": 6518,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "RR lock=on write A: status=200 version=2 duration=2012ms fare=15.00",
+      "RR lock=on write B: status=200 version=3 duration=4022ms fare=22.00",
+      "RR lock=on: want fare=22.00, got 22.00",
+      "RR lock=off write A: status=200 version=3 duration=2019ms fare=15.00",
+      "RR lock=off write B: status=200 version=2 duration=2014ms fare=17.00",
+      "RR lock=off: want fare=22.00, got 15.00"
+    ],
+    "final_values": {
+      "RR lock=off central": "version=3 fare=15.00",
+      "RR lock=off frag2": "version=3 fare=15.00",
+      "RR lock=on central": "version=3 fare=22.00",
+      "RR lock=on frag2": "version=3 fare=22.00",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000411": 3,
+        "1000000412": 3
+      },
+      "frag2": {
+        "1000000411": 3,
+        "1000000412": 3
+      }
+    },
+    "converged": true,
+    "notes": [
+      "RR lock=on: fare=22.00 location=100 version=3 deadlocks=0 lock_timeouts=0 lost=false",
+      "RR lock=off: fare=15.00 location=100 version=3 deadlocks=0 lock_timeouts=0 lost=true",
+      "committed 6 write transactions in 6.4 s (0.93 per second)"
+    ]
+  },
+  {
+    "case_id": "A2-RR",
+    "kind": "ablation",
+    "name": "two fare deltas, lock on and off",
+    "isolation": "REPEATABLE READ",
+    "run": 2,
+    "started": "2026-11-25T13:29:34.978628+08:00",
+    "duration": "6.488795458s",
+    "outcome": "PASS",
+    "duration_ms": 6488,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "RR lock=on write A: status=200 version=3 duration=4020ms fare=22.00",
+      "RR lock=on write B: status=200 version=2 duration=2011ms fare=17.00",
+      "RR lock=on: want fare=22.00, got 22.00",
+      "RR lock=off write A: status=200 version=2 duration=2007ms fare=15.00",
+      "RR lock=off write B: status=200 version=3 duration=2010ms fare=17.00",
+      "RR lock=off: want fare=22.00, got 17.00"
+    ],
+    "final_values": {
+      "RR lock=off central": "version=3 fare=17.00",
+      "RR lock=off frag2": "version=3 fare=17.00",
+      "RR lock=on central": "version=3 fare=22.00",
+      "RR lock=on frag2": "version=3 fare=22.00",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000413": 3,
+        "1000000414": 3
+      },
+      "frag2": {
+        "1000000413": 3,
+        "1000000414": 3
+      }
+    },
+    "converged": true,
+    "notes": [
+      "RR lock=on: fare=22.00 location=100 version=3 deadlocks=0 lock_timeouts=0 lost=false",
+      "RR lock=off: fare=17.00 location=100 version=3 deadlocks=0 lock_timeouts=0 lost=true",
+      "committed 6 write transactions in 6.4 s (0.93 per second)"
+    ]
+  },
+  {
+    "case_id": "A2-RR",
+    "kind": "ablation",
+    "name": "two fare deltas, lock on and off",
+    "isolation": "REPEATABLE READ",
+    "run": 3,
+    "started": "2026-11-25T13:29:41.46816+08:00",
+    "duration": "6.50938775s",
+    "outcome": "PASS",
+    "duration_ms": 6509,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "RR lock=on write A: status=200 version=3 duration=4023ms fare=22.00",
+      "RR lock=on write B: status=200 version=2 duration=2016ms fare=17.00",
+      "RR lock=on: want fare=22.00, got 22.00",
+      "RR lock=off write A: status=200 version=2 duration=2016ms fare=15.00",
+      "RR lock=off write B: status=200 version=3 duration=2021ms fare=17.00",
+      "RR lock=off: want fare=22.00, got 17.00"
+    ],
+    "final_values": {
+      "RR lock=off central": "version=3 fare=17.00",
+      "RR lock=off frag2": "version=3 fare=17.00",
+      "RR lock=on central": "version=3 fare=22.00",
+      "RR lock=on frag2": "version=3 fare=22.00",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000415": 3,
+        "1000000416": 3
+      },
+      "frag2": {
+        "1000000415": 3,
+        "1000000416": 3
+      }
+    },
+    "converged": true,
+    "notes": [
+      "RR lock=on: fare=22.00 location=100 version=3 deadlocks=0 lock_timeouts=0 lost=false",
+      "RR lock=off: fare=17.00 location=100 version=3 deadlocks=0 lock_timeouts=0 lost=true",
+      "committed 6 write transactions in 6.4 s (0.93 per second)"
+    ]
+  }
+]

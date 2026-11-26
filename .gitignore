@@ -7,9 +7,6 @@ data/*
 data/clean/
 data/raw/
 
-# test logs (see results/)
-results/*
-!results/.gitkeep
 
 # build output
 /bin/
@@ -26,10 +23,8 @@ bin/
 !.env.example
 
 # large data files, wherever they are
-*.csv
 !data/README.md
 *.parquet
-*.csv.gz
 
 # OS / editors
 .DS_Store
@@ -45,3 +40,4 @@ __pycache__/
 
 # real cloud settings: addresses and secrets are never committed
 *.cloud.env
+

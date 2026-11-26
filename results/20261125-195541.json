@@ -1,0 +1,578 @@
+[
+  {
+    "case_id": "C1-RU",
+    "kind": "concurrency",
+    "name": "concurrent reads",
+    "isolation": "READ UNCOMMITTED",
+    "run": 1,
+    "started": "2026-11-25T19:55:41.424391+08:00",
+    "duration": "6.524293667s",
+    "outcome": "PASS",
+    "duration_ms": 6524,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "same node read A: status=200 version=1 duration=2005ms fare=10.00",
+      "same node read B: status=200 version=1 duration=2005ms fare=10.00",
+      "held read: status=200 version=1 duration=2001ms fare=10.00",
+      "concurrent immediate read: status=200 version=1 duration=2ms fare=10.00",
+      "across nodes read central: status=200 version=1 duration=2004ms fare=10.00",
+      "across nodes read frag2: status=200 version=1 duration=2003ms fare=10.00",
+      "across nodes read frag3: status=200 version=1 duration=2004ms fare=10.00"
+    ],
+    "final_values": {
+      "across nodes reads": "version=1 fare=10.00",
+      "held vs immediate read": "version=1 fare=10.00",
+      "same node reads": "version=1 fare=10.00",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000499": 1,
+        "1000000500": 1,
+        "1000000501": 1
+      },
+      "frag2": {
+        "1000000499": 1,
+        "1000000500": 1,
+        "1000000501": 1
+      }
+    },
+    "converged": true,
+    "notes": [
+      "same node reads overlapped in 2005ms without blocking",
+      "immediate read completed in 2ms while held read took 2001ms",
+      "reads across central, frag2, frag3 overlapped in 2004ms",
+      "committed 3 write transactions in 6.5 s (0.46 per second)"
+    ]
+  },
+  {
+    "case_id": "C1-RU",
+    "kind": "concurrency",
+    "name": "concurrent reads",
+    "isolation": "READ UNCOMMITTED",
+    "run": 2,
+    "started": "2026-11-25T19:55:47.948655+08:00",
+    "duration": "7.175475792s",
+    "outcome": "PASS",
+    "duration_ms": 7175,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "same node read A: status=200 version=1 duration=2002ms fare=10.00",
+      "same node read B: status=200 version=1 duration=2010ms fare=10.00",
+      "held read: status=200 version=1 duration=2004ms fare=10.00",
+      "concurrent immediate read: status=200 version=1 duration=1ms fare=10.00",
+      "across nodes read central: status=200 version=1 duration=2002ms fare=10.00",
+      "across nodes read frag2: status=200 version=1 duration=2002ms fare=10.00",
+      "across nodes read frag3: status=200 version=1 duration=2002ms fare=10.00"
+    ],
+    "final_values": {
+      "across nodes reads": "version=1 fare=10.00",
+      "held vs immediate read": "version=1 fare=10.00",
+      "same node reads": "version=1 fare=10.00",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000502": 1,
+        "1000000503": 1,
+        "1000000504": 1
+      },
+      "frag2": {
+        "1000000502": 1,
+        "1000000503": 1,
+        "1000000504": 1
+      }
+    },
+    "converged": true,
+    "notes": [
+      "same node reads overlapped in 2010ms without blocking",
+      "immediate read completed in 1ms while held read took 2004ms",
+      "reads across central, frag2, frag3 overlapped in 2002ms",
+      "committed 3 write transactions in 7.1 s (0.42 per second)"
+    ]
+  },
+  {
+    "case_id": "C1-RU",
+    "kind": "concurrency",
+    "name": "concurrent reads",
+    "isolation": "READ UNCOMMITTED",
+    "run": 3,
+    "started": "2026-11-25T19:55:55.124728+08:00",
+    "duration": "6.820024834s",
+    "outcome": "PASS",
+    "duration_ms": 6820,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "same node read A: status=200 version=1 duration=2002ms fare=10.00",
+      "same node read B: status=200 version=1 duration=2013ms fare=10.00",
+      "held read: status=200 version=1 duration=2026ms fare=10.00",
+      "concurrent immediate read: status=200 version=1 duration=5ms fare=10.00",
+      "across nodes read central: status=200 version=1 duration=2024ms fare=10.00",
+      "across nodes read frag2: status=200 version=1 duration=2024ms fare=10.00",
+      "across nodes read frag3: status=200 version=1 duration=2024ms fare=10.00"
+    ],
+    "final_values": {
+      "across nodes reads": "version=1 fare=10.00",
+      "held vs immediate read": "version=1 fare=10.00",
+      "same node reads": "version=1 fare=10.00",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000505": 1,
+        "1000000506": 1,
+        "1000000507": 1
+      },
+      "frag2": {
+        "1000000505": 1,
+        "1000000506": 1,
+        "1000000507": 1
+      }
+    },
+    "converged": true,
+    "notes": [
+      "same node reads overlapped in 2013ms without blocking",
+      "immediate read completed in 5ms while held read took 2026ms",
+      "reads across central, frag2, frag3 overlapped in 2024ms",
+      "committed 3 write transactions in 6.7 s (0.44 per second)"
+    ]
+  },
+  {
+    "case_id": "C1-RC",
+    "kind": "concurrency",
+    "name": "concurrent reads",
+    "isolation": "READ COMMITTED",
+    "run": 1,
+    "started": "2026-11-25T19:56:01.94485+08:00",
+    "duration": "6.693861417s",
+    "outcome": "PASS",
+    "duration_ms": 6693,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "same node read A: status=200 version=1 duration=2003ms fare=10.00",
+      "same node read B: status=200 version=1 duration=2002ms fare=10.00",
+      "held read: status=200 version=1 duration=2002ms fare=10.00",
+      "concurrent immediate read: status=200 version=1 duration=3ms fare=10.00",
+      "across nodes read central: status=200 version=1 duration=2003ms fare=10.00",
+      "across nodes read frag2: status=200 version=1 duration=2003ms fare=10.00",
+      "across nodes read frag3: status=200 version=1 duration=2003ms fare=10.00"
+    ],
+    "final_values": {
+      "across nodes reads": "version=1 fare=10.00",
+      "held vs immediate read": "version=1 fare=10.00",
+      "same node reads": "version=1 fare=10.00",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000508": 1,
+        "1000000509": 1,
+        "1000000510": 1
+      },
+      "frag2": {
+        "1000000508": 1,
+        "1000000509": 1,
+        "1000000510": 1
+      }
+    },
+    "converged": true,
+    "notes": [
+      "same node reads overlapped in 2003ms without blocking",
+      "immediate read completed in 3ms while held read took 2002ms",
+      "reads across central, frag2, frag3 overlapped in 2003ms",
+      "committed 3 write transactions in 6.6 s (0.45 per second)"
+    ]
+  },
+  {
+    "case_id": "C1-RC",
+    "kind": "concurrency",
+    "name": "concurrent reads",
+    "isolation": "READ COMMITTED",
+    "run": 2,
+    "started": "2026-11-25T19:56:08.63886+08:00",
+    "duration": "7.219305667s",
+    "outcome": "PASS",
+    "duration_ms": 7219,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "same node read A: status=200 version=1 duration=2006ms fare=10.00",
+      "same node read B: status=200 version=1 duration=2134ms fare=10.00",
+      "held read: status=200 version=1 duration=2003ms fare=10.00",
+      "concurrent immediate read: status=200 version=1 duration=2ms fare=10.00",
+      "across nodes read central: status=200 version=1 duration=2004ms fare=10.00",
+      "across nodes read frag2: status=200 version=1 duration=2005ms fare=10.00",
+      "across nodes read frag3: status=200 version=1 duration=2005ms fare=10.00"
+    ],
+    "final_values": {
+      "across nodes reads": "version=1 fare=10.00",
+      "held vs immediate read": "version=1 fare=10.00",
+      "same node reads": "version=1 fare=10.00",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000511": 1,
+        "1000000512": 1,
+        "1000000513": 1
+      },
+      "frag2": {
+        "1000000511": 1,
+        "1000000512": 1,
+        "1000000513": 1
+      }
+    },
+    "converged": true,
+    "notes": [
+      "same node reads overlapped in 2134ms without blocking",
+      "immediate read completed in 2ms while held read took 2003ms",
+      "reads across central, frag2, frag3 overlapped in 2007ms",
+      "committed 3 write transactions in 7.1 s (0.42 per second)"
+    ]
+  },
+  {
+    "case_id": "C1-RC",
+    "kind": "concurrency",
+    "name": "concurrent reads",
+    "isolation": "READ COMMITTED",
+    "run": 3,
+    "started": "2026-11-25T19:56:15.858297+08:00",
+    "duration": "7.173855958s",
+    "outcome": "PASS",
+    "duration_ms": 7173,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "same node read A: status=200 version=1 duration=2085ms fare=10.00",
+      "same node read B: status=200 version=1 duration=2015ms fare=10.00",
+      "held read: status=200 version=1 duration=2003ms fare=10.00",
+      "concurrent immediate read: status=200 version=1 duration=1ms fare=10.00",
+      "across nodes read central: status=200 version=1 duration=2008ms fare=10.00",
+      "across nodes read frag2: status=200 version=1 duration=2009ms fare=10.00",
+      "across nodes read frag3: status=200 version=1 duration=2015ms fare=10.00"
+    ],
+    "final_values": {
+      "across nodes reads": "version=1 fare=10.00",
+      "held vs immediate read": "version=1 fare=10.00",
+      "same node reads": "version=1 fare=10.00",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000514": 1,
+        "1000000515": 1,
+        "1000000516": 1
+      },
+      "frag2": {
+        "1000000514": 1,
+        "1000000515": 1,
+        "1000000516": 1
+      }
+    },
+    "converged": true,
+    "notes": [
+      "same node reads overlapped in 2085ms without blocking",
+      "immediate read completed in 1ms while held read took 2003ms",
+      "reads across central, frag2, frag3 overlapped in 2015ms",
+      "committed 3 write transactions in 7.1 s (0.42 per second)"
+    ]
+  },
+  {
+    "case_id": "C1-RR",
+    "kind": "concurrency",
+    "name": "concurrent reads",
+    "isolation": "REPEATABLE READ",
+    "run": 1,
+    "started": "2026-11-25T19:56:23.032256+08:00",
+    "duration": "6.860411083s",
+    "outcome": "PASS",
+    "duration_ms": 6860,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "same node read A: status=200 version=1 duration=2002ms fare=10.00",
+      "same node read B: status=200 version=1 duration=2011ms fare=10.00",
+      "held read: status=200 version=1 duration=2003ms fare=10.00",
+      "concurrent immediate read: status=200 version=1 duration=50ms fare=10.00",
+      "across nodes read central: status=200 version=1 duration=2003ms fare=10.00",
+      "across nodes read frag2: status=200 version=1 duration=2003ms fare=10.00",
+      "across nodes read frag3: status=200 version=1 duration=2004ms fare=10.00"
+    ],
+    "final_values": {
+      "across nodes reads": "version=1 fare=10.00",
+      "held vs immediate read": "version=1 fare=10.00",
+      "same node reads": "version=1 fare=10.00",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000517": 1,
+        "1000000518": 1,
+        "1000000519": 1
+      },
+      "frag2": {
+        "1000000517": 1,
+        "1000000518": 1,
+        "1000000519": 1
+      }
+    },
+    "converged": true,
+    "notes": [
+      "same node reads overlapped in 2011ms without blocking",
+      "immediate read completed in 50ms while held read took 2003ms",
+      "reads across central, frag2, frag3 overlapped in 2005ms",
+      "committed 3 write transactions in 6.8 s (0.44 per second)"
+    ]
+  },
+  {
+    "case_id": "C1-RR",
+    "kind": "concurrency",
+    "name": "concurrent reads",
+    "isolation": "REPEATABLE READ",
+    "run": 2,
+    "started": "2026-11-25T19:56:29.893431+08:00",
+    "duration": "7.349753417s",
+    "outcome": "PASS",
+    "duration_ms": 7349,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "same node read A: status=200 version=1 duration=2010ms fare=10.00",
+      "same node read B: status=200 version=1 duration=2014ms fare=10.00",
+      "held read: status=200 version=1 duration=2005ms fare=10.00",
+      "concurrent immediate read: status=200 version=1 duration=5ms fare=10.00",
+      "across nodes read central: status=200 version=1 duration=2003ms fare=10.00",
+      "across nodes read frag2: status=200 version=1 duration=2003ms fare=10.00",
+      "across nodes read frag3: status=200 version=1 duration=2003ms fare=10.00"
+    ],
+    "final_values": {
+      "across nodes reads": "version=1 fare=10.00",
+      "held vs immediate read": "version=1 fare=10.00",
+      "same node reads": "version=1 fare=10.00",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000520": 1,
+        "1000000521": 1,
+        "1000000522": 1
+      },
+      "frag2": {
+        "1000000520": 1,
+        "1000000521": 1,
+        "1000000522": 1
+      }
+    },
+    "converged": true,
+    "notes": [
+      "same node reads overlapped in 2015ms without blocking",
+      "immediate read completed in 5ms while held read took 2005ms",
+      "reads across central, frag2, frag3 overlapped in 2003ms",
+      "committed 3 write transactions in 7.3 s (0.41 per second)"
+    ]
+  },
+  {
+    "case_id": "C1-RR",
+    "kind": "concurrency",
+    "name": "concurrent reads",
+    "isolation": "REPEATABLE READ",
+    "run": 3,
+    "started": "2026-11-25T19:56:37.243842+08:00",
+    "duration": "6.715240084s",
+    "outcome": "PASS",
+    "duration_ms": 6715,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "same node read A: status=200 version=1 duration=2004ms fare=10.00",
+      "same node read B: status=200 version=1 duration=2002ms fare=10.00",
+      "held read: status=200 version=1 duration=2002ms fare=10.00",
+      "concurrent immediate read: status=200 version=1 duration=1ms fare=10.00",
+      "across nodes read central: status=200 version=1 duration=2003ms fare=10.00",
+      "across nodes read frag2: status=200 version=1 duration=2003ms fare=10.00",
+      "across nodes read frag3: status=200 version=1 duration=2004ms fare=10.00"
+    ],
+    "final_values": {
+      "across nodes reads": "version=1 fare=10.00",
+      "held vs immediate read": "version=1 fare=10.00",
+      "same node reads": "version=1 fare=10.00",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000523": 1,
+        "1000000524": 1,
+        "1000000525": 1
+      },
+      "frag2": {
+        "1000000523": 1,
+        "1000000524": 1,
+        "1000000525": 1
+      }
+    },
+    "converged": true,
+    "notes": [
+      "same node reads overlapped in 2005ms without blocking",
+      "immediate read completed in 1ms while held read took 2002ms",
+      "reads across central, frag2, frag3 overlapped in 2004ms",
+      "committed 3 write transactions in 6.6 s (0.45 per second)"
+    ]
+  },
+  {
+    "case_id": "C1-SER",
+    "kind": "concurrency",
+    "name": "concurrent reads",
+    "isolation": "SERIALIZABLE",
+    "run": 1,
+    "started": "2026-11-25T19:56:43.95975+08:00",
+    "duration": "6.85932425s",
+    "outcome": "PASS",
+    "duration_ms": 6859,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "same node read A: status=200 version=1 duration=2027ms fare=10.00",
+      "same node read B: status=200 version=1 duration=2002ms fare=10.00",
+      "held read: status=200 version=1 duration=2002ms fare=10.00",
+      "concurrent immediate read: status=200 version=1 duration=2ms fare=10.00",
+      "across nodes read central: status=200 version=1 duration=2003ms fare=10.00",
+      "across nodes read frag2: status=200 version=1 duration=2003ms fare=10.00",
+      "across nodes read frag3: status=200 version=1 duration=2003ms fare=10.00"
+    ],
+    "final_values": {
+      "across nodes reads": "version=1 fare=10.00",
+      "held vs immediate read": "version=1 fare=10.00",
+      "same node reads": "version=1 fare=10.00",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000526": 1,
+        "1000000527": 1,
+        "1000000528": 1
+      },
+      "frag2": {
+        "1000000526": 1,
+        "1000000527": 1,
+        "1000000528": 1
+      }
+    },
+    "converged": true,
+    "notes": [
+      "same node reads overlapped in 2027ms without blocking",
+      "immediate read completed in 2ms while held read took 2002ms",
+      "reads across central, frag2, frag3 overlapped in 2003ms",
+      "committed 3 write transactions in 6.8 s (0.44 per second)"
+    ]
+  },
+  {
+    "case_id": "C1-SER",
+    "kind": "concurrency",
+    "name": "concurrent reads",
+    "isolation": "SERIALIZABLE",
+    "run": 2,
+    "started": "2026-11-25T19:56:50.81897+08:00",
+    "duration": "6.6854685s",
+    "outcome": "PASS",
+    "duration_ms": 6685,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "same node read A: status=200 version=1 duration=2005ms fare=10.00",
+      "same node read B: status=200 version=1 duration=2005ms fare=10.00",
+      "held read: status=200 version=1 duration=2005ms fare=10.00",
+      "concurrent immediate read: status=200 version=1 duration=4ms fare=10.00",
+      "across nodes read central: status=200 version=1 duration=2004ms fare=10.00",
+      "across nodes read frag2: status=200 version=1 duration=2004ms fare=10.00",
+      "across nodes read frag3: status=200 version=1 duration=2004ms fare=10.00"
+    ],
+    "final_values": {
+      "across nodes reads": "version=1 fare=10.00",
+      "held vs immediate read": "version=1 fare=10.00",
+      "same node reads": "version=1 fare=10.00",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000529": 1,
+        "1000000530": 1,
+        "1000000531": 1
+      },
+      "frag2": {
+        "1000000529": 1,
+        "1000000530": 1,
+        "1000000531": 1
+      }
+    },
+    "converged": true,
+    "notes": [
+      "same node reads overlapped in 2005ms without blocking",
+      "immediate read completed in 4ms while held read took 2005ms",
+      "reads across central, frag2, frag3 overlapped in 2005ms",
+      "committed 3 write transactions in 6.6 s (0.45 per second)"
+    ]
+  },
+  {
+    "case_id": "C1-SER",
+    "kind": "concurrency",
+    "name": "concurrent reads",
+    "isolation": "SERIALIZABLE",
+    "run": 3,
+    "started": "2026-11-25T19:56:57.505115+08:00",
+    "duration": "6.851652458s",
+    "outcome": "PASS",
+    "duration_ms": 6851,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "same node read A: status=200 version=1 duration=2009ms fare=10.00",
+      "same node read B: status=200 version=1 duration=2012ms fare=10.00",
+      "held read: status=200 version=1 duration=2002ms fare=10.00",
+      "concurrent immediate read: status=200 version=1 duration=2ms fare=10.00",
+      "across nodes read central: status=200 version=1 duration=2008ms fare=10.00",
+      "across nodes read frag2: status=200 version=1 duration=2008ms fare=10.00",
+      "across nodes read frag3: status=200 version=1 duration=2010ms fare=10.00"
+    ],
+    "final_values": {
+      "across nodes reads": "version=1 fare=10.00",
+      "held vs immediate read": "version=1 fare=10.00",
+      "same node reads": "version=1 fare=10.00",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000532": 1,
+        "1000000533": 1,
+        "1000000534": 1
+      },
+      "frag2": {
+        "1000000532": 1,
+        "1000000533": 1,
+        "1000000534": 1
+      }
+    },
+    "converged": true,
+    "notes": [
+      "same node reads overlapped in 2012ms without blocking",
+      "immediate read completed in 2ms while held read took 2002ms",
+      "reads across central, frag2, frag3 overlapped in 2010ms",
+      "committed 3 write transactions in 6.7 s (0.44 per second)"
+    ]
+  }
+]

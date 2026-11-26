@@ -1,0 +1,16 @@
+2026-11-22T11:47:36+08:00 C1-RU        READ UNCOMMITTED     run=1 NOT_IMPLEMENTED not implemented
+2026-11-22T11:47:36+08:00 C2-RU        READ UNCOMMITTED     run=1 NOT_IMPLEMENTED not implemented
+2026-11-22T11:47:36+08:00 C3-RU        READ UNCOMMITTED     run=1 NOT_IMPLEMENTED not implemented
+2026-11-22T11:47:36+08:00 C1-RC        READ COMMITTED       run=1 NOT_IMPLEMENTED not implemented
+2026-11-22T11:47:36+08:00 C2-RC        READ COMMITTED       run=1 NOT_IMPLEMENTED not implemented
+2026-11-22T11:47:36+08:00 C3-RC        READ COMMITTED       run=1 NOT_IMPLEMENTED not implemented
+2026-11-22T11:47:36+08:00 C1-RR        REPEATABLE READ      run=1 NOT_IMPLEMENTED not implemented
+2026-11-22T11:47:36+08:00 C2-RR        REPEATABLE READ      run=1 NOT_IMPLEMENTED not implemented
+2026-11-22T11:47:36+08:00 C3-RR        REPEATABLE READ      run=1 NOT_IMPLEMENTED not implemented
+2026-11-22T11:47:36+08:00 C1-SER       SERIALIZABLE         run=1 NOT_IMPLEMENTED not implemented
+2026-11-22T11:47:36+08:00 C2-SER       SERIALIZABLE         run=1 NOT_IMPLEMENTED not implemented
+2026-11-22T11:47:36+08:00 C3-SER       SERIALIZABLE         run=1 NOT_IMPLEMENTED not implemented
+2026-11-22T11:47:36+08:00 F1                                run=1 NOT_IMPLEMENTED not implemented
+2026-11-22T11:47:36+08:00 F2                                run=1 NOT_IMPLEMENTED not implemented
+2026-11-22T11:47:36+08:00 F3                                run=1 NOT_IMPLEMENTED not implemented
+2026-11-22T11:47:36+08:00 F4                                run=1 NOT_IMPLEMENTED not implemented

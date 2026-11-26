@@ -1,0 +1,394 @@
+[
+  {
+    "case_id": "C3-RU",
+    "kind": "concurrency",
+    "name": "write + write",
+    "isolation": "READ UNCOMMITTED",
+    "run": 1,
+    "started": "2026-11-25T20:48:24.011144+08:00",
+    "duration": "16.910615542s",
+    "outcome": "PASS",
+    "duration_ms": 16910,
+    "deadlocks": 0,
+    "lock_timeouts": 1,
+    "values_seen": [
+      "same node update A: status=200 version=3 duration=4018ms fare=21.50",
+      "same node update B: status=200 version=2 duration=2009ms fare=33.25",
+      "update beside delete: status=404 version=0 duration=2008ms error=trip 1000000771: not found",
+      "soft delete: status=200 version=2 duration=2008ms",
+      "across nodes, central: status=200 version=2 duration=2034ms fare=21.50",
+      "across nodes, frag2: status=200 version=2 duration=2034ms fare=33.25",
+      "long hold update A: status=409 version=0 duration=5007ms error=lock wait timeout: Error 1205 (HY000): Lock wait timeout exceeded; try restarting transaction",
+      "long hold update B: status=200 version=2 duration=8009ms fare=33.25"
+    ],
+    "final_values": {
+      "across nodes central": "version=2 fare=21.50",
+      "across nodes frag2": "version=2 fare=21.50",
+      "long hold central": "version=2 fare=33.25",
+      "long hold frag2": "version=2 fare=33.25",
+      "same node central": "version=3 fare=21.50",
+      "same node frag2": "version=3 fare=21.50",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00",
+      "update+delete central": "deleted at version=2",
+      "update+delete frag2": "deleted at version=2"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000770": 3,
+        "1000000772": 2,
+        "1000000773": 2
+      },
+      "frag2": {
+        "1000000770": 3,
+        "1000000772": 2,
+        "1000000773": 2
+      }
+    },
+    "converged": true,
+    "notes": [
+      "across nodes: the write from central survived (version=2 fare=21.50)",
+      "across nodes: conflicts logged on central for trip 1000000772: 1",
+      "long hold: the waiting writer ended with 1205, as expected",
+      "committed 10 write transactions in 16.8 s (0.59 per second)"
+    ]
+  },
+  {
+    "case_id": "C3-RC",
+    "kind": "concurrency",
+    "name": "write + write",
+    "isolation": "READ COMMITTED",
+    "run": 1,
+    "started": "2026-11-25T20:48:40.921484+08:00",
+    "duration": "17.2850725s",
+    "outcome": "PASS",
+    "duration_ms": 17285,
+    "deadlocks": 0,
+    "lock_timeouts": 1,
+    "values_seen": [
+      "same node update A: status=200 version=2 duration=2012ms fare=21.50",
+      "same node update B: status=200 version=3 duration=4033ms fare=33.25",
+      "update beside delete: status=404 version=0 duration=2010ms error=trip 1000000775: not found",
+      "soft delete: status=200 version=2 duration=2010ms",
+      "across nodes, central: status=200 version=2 duration=2006ms fare=21.50",
+      "across nodes, frag2: status=200 version=2 duration=2006ms fare=33.25",
+      "long hold update A: status=409 version=0 duration=5008ms error=lock wait timeout: Error 1205 (HY000): Lock wait timeout exceeded; try restarting transaction",
+      "long hold update B: status=200 version=2 duration=8010ms fare=33.25"
+    ],
+    "final_values": {
+      "across nodes central": "version=2 fare=21.50",
+      "across nodes frag2": "version=2 fare=21.50",
+      "long hold central": "version=2 fare=33.25",
+      "long hold frag2": "version=2 fare=33.25",
+      "same node central": "version=3 fare=33.25",
+      "same node frag2": "version=3 fare=33.25",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00",
+      "update+delete central": "deleted at version=2",
+      "update+delete frag2": "deleted at version=2"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000774": 3,
+        "1000000776": 2,
+        "1000000777": 2
+      },
+      "frag2": {
+        "1000000774": 3,
+        "1000000776": 2,
+        "1000000777": 2
+      }
+    },
+    "converged": true,
+    "notes": [
+      "across nodes: the write from central survived (version=2 fare=21.50)",
+      "across nodes: conflicts logged on central for trip 1000000776: 1",
+      "long hold: the waiting writer ended with 1205, as expected",
+      "committed 10 write transactions in 17.2 s (0.58 per second)"
+    ]
+  },
+  {
+    "case_id": "C3-RR",
+    "kind": "concurrency",
+    "name": "write + write",
+    "isolation": "REPEATABLE READ",
+    "run": 1,
+    "started": "2026-11-25T20:48:58.206905+08:00",
+    "duration": "17.098216542s",
+    "outcome": "PASS",
+    "duration_ms": 17098,
+    "deadlocks": 0,
+    "lock_timeouts": 1,
+    "values_seen": [
+      "same node update A: status=200 version=3 duration=4056ms fare=21.50",
+      "same node update B: status=200 version=2 duration=2041ms fare=33.25",
+      "update beside delete: status=404 version=0 duration=2007ms error=trip 1000000779: not found",
+      "soft delete: status=200 version=2 duration=2006ms",
+      "across nodes, central: status=200 version=2 duration=2007ms fare=21.50",
+      "across nodes, frag2: status=200 version=2 duration=2007ms fare=33.25",
+      "long hold update A: status=200 version=2 duration=8011ms fare=21.50",
+      "long hold update B: status=409 version=0 duration=5008ms error=lock wait timeout: Error 1205 (HY000): Lock wait timeout exceeded; try restarting transaction"
+    ],
+    "final_values": {
+      "across nodes central": "version=2 fare=21.50",
+      "across nodes frag2": "version=2 fare=21.50",
+      "long hold central": "version=2 fare=21.50",
+      "long hold frag2": "version=2 fare=21.50",
+      "same node central": "version=3 fare=21.50",
+      "same node frag2": "version=3 fare=21.50",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00",
+      "update+delete central": "deleted at version=2",
+      "update+delete frag2": "deleted at version=2"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000778": 3,
+        "1000000780": 2,
+        "1000000781": 2
+      },
+      "frag2": {
+        "1000000778": 3,
+        "1000000780": 2,
+        "1000000781": 2
+      }
+    },
+    "converged": true,
+    "notes": [
+      "across nodes: the write from central survived (version=2 fare=21.50)",
+      "across nodes: conflicts logged on central for trip 1000000780: 1",
+      "long hold: the waiting writer ended with 1205, as expected",
+      "committed 10 write transactions in 17.0 s (0.59 per second)"
+    ]
+  },
+  {
+    "case_id": "C3-SER",
+    "kind": "concurrency",
+    "name": "write + write",
+    "isolation": "SERIALIZABLE",
+    "run": 1,
+    "started": "2026-11-25T20:49:15.305463+08:00",
+    "duration": "19.109521166s",
+    "outcome": "PASS",
+    "duration_ms": 19109,
+    "deadlocks": 0,
+    "lock_timeouts": 1,
+    "values_seen": [
+      "same node update A: status=200 version=3 duration=4014ms fare=21.50",
+      "same node update B: status=200 version=2 duration=2007ms fare=33.25",
+      "update beside delete: status=200 version=2 duration=2005ms fare=21.50",
+      "soft delete: status=200 version=3 duration=4012ms",
+      "across nodes, central: status=200 version=2 duration=2008ms fare=21.50",
+      "across nodes, frag2: status=200 version=2 duration=2007ms fare=33.25",
+      "long hold update A: status=409 version=0 duration=5008ms error=lock wait timeout: Error 1205 (HY000): Lock wait timeout exceeded; try restarting transaction",
+      "long hold update B: status=200 version=2 duration=8012ms fare=33.25"
+    ],
+    "final_values": {
+      "across nodes central": "version=2 fare=21.50",
+      "across nodes frag2": "version=2 fare=21.50",
+      "long hold central": "version=2 fare=33.25",
+      "long hold frag2": "version=2 fare=33.25",
+      "same node central": "version=3 fare=21.50",
+      "same node frag2": "version=3 fare=21.50",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00",
+      "update+delete central": "deleted at version=3",
+      "update+delete frag2": "deleted at version=3"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000782": 3,
+        "1000000784": 2,
+        "1000000785": 2
+      },
+      "frag2": {
+        "1000000782": 3,
+        "1000000784": 2,
+        "1000000785": 2
+      }
+    },
+    "converged": true,
+    "notes": [
+      "across nodes: the write from central survived (version=2 fare=21.50)",
+      "across nodes: conflicts logged on central for trip 1000000784: 1",
+      "long hold: the waiting writer ended with 1205, as expected",
+      "committed 11 write transactions in 19.0 s (0.58 per second)"
+    ]
+  },
+  {
+    "case_id": "A1-RC",
+    "kind": "ablation",
+    "name": "two updates, lock on and off",
+    "isolation": "READ COMMITTED",
+    "run": 1,
+    "started": "2026-11-25T20:49:34.414686+08:00",
+    "duration": "8.794007625s",
+    "outcome": "PASS",
+    "duration_ms": 8794,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "RC lock=on write A: status=200 version=3 duration=4062ms fare=21.50",
+      "RC lock=on write B: status=200 version=2 duration=2055ms fare=10.00",
+      "RC lock=off write A: status=200 version=2 duration=2008ms fare=21.50",
+      "RC lock=off write B: status=200 version=3 duration=4017ms fare=21.50"
+    ],
+    "final_values": {
+      "RC lock=off central": "version=3 fare=21.50",
+      "RC lock=off frag2": "version=3 fare=21.50",
+      "RC lock=on central": "version=3 fare=21.50",
+      "RC lock=on frag2": "version=3 fare=21.50",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000786": 3,
+        "1000000787": 3
+      },
+      "frag2": {
+        "1000000786": 3,
+        "1000000787": 3
+      }
+    },
+    "converged": true,
+    "notes": [
+      "RC lock=on: fare=21.50 location=200 version=3 deadlocks=0 lock_timeouts=0 lost=false",
+      "RC lock=off: fare=21.50 location=200 version=3 deadlocks=0 lock_timeouts=0 lost=false",
+      "committed 6 write transactions in 8.7 s (0.69 per second)"
+    ]
+  },
+  {
+    "case_id": "A1-RR",
+    "kind": "ablation",
+    "name": "two updates, lock on and off",
+    "isolation": "REPEATABLE READ",
+    "run": 1,
+    "started": "2026-11-25T20:49:43.209239+08:00",
+    "duration": "8.505241333s",
+    "outcome": "PASS",
+    "duration_ms": 8505,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "RR lock=on write A: status=200 version=3 duration=4020ms fare=21.50",
+      "RR lock=on write B: status=200 version=2 duration=2010ms fare=10.00",
+      "RR lock=off write A: status=200 version=3 duration=4018ms fare=21.50",
+      "RR lock=off write B: status=200 version=2 duration=2007ms fare=10.00"
+    ],
+    "final_values": {
+      "RR lock=off central": "version=3 fare=21.50",
+      "RR lock=off frag2": "version=3 fare=21.50",
+      "RR lock=on central": "version=3 fare=21.50",
+      "RR lock=on frag2": "version=3 fare=21.50",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000788": 3,
+        "1000000789": 3
+      },
+      "frag2": {
+        "1000000788": 3,
+        "1000000789": 3
+      }
+    },
+    "converged": true,
+    "notes": [
+      "RR lock=on: fare=21.50 location=200 version=3 deadlocks=0 lock_timeouts=0 lost=false",
+      "RR lock=off: fare=21.50 location=200 version=3 deadlocks=0 lock_timeouts=0 lost=false",
+      "committed 6 write transactions in 8.4 s (0.71 per second)"
+    ]
+  },
+  {
+    "case_id": "A2-RC",
+    "kind": "ablation",
+    "name": "two fare deltas, lock on and off",
+    "isolation": "READ COMMITTED",
+    "run": 1,
+    "started": "2026-11-25T20:49:51.71502+08:00",
+    "duration": "6.481134542s",
+    "outcome": "PASS",
+    "duration_ms": 6481,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "RC lock=on write A: status=200 version=3 duration=4018ms fare=22.00",
+      "RC lock=on write B: status=200 version=2 duration=2014ms fare=17.00",
+      "RC lock=on: want fare=22.00, got 22.00",
+      "RC lock=off write A: status=200 version=3 duration=2017ms fare=15.00",
+      "RC lock=off write B: status=200 version=2 duration=2010ms fare=17.00",
+      "RC lock=off: want fare=22.00, got 15.00"
+    ],
+    "final_values": {
+      "RC lock=off central": "version=3 fare=15.00",
+      "RC lock=off frag2": "version=3 fare=15.00",
+      "RC lock=on central": "version=3 fare=22.00",
+      "RC lock=on frag2": "version=3 fare=22.00",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000790": 3,
+        "1000000791": 3
+      },
+      "frag2": {
+        "1000000790": 3,
+        "1000000791": 3
+      }
+    },
+    "converged": true,
+    "notes": [
+      "RC lock=on: fare=22.00 location=100 version=3 deadlocks=0 lock_timeouts=0 lost=false",
+      "RC lock=off: fare=15.00 location=100 version=3 deadlocks=0 lock_timeouts=0 lost=true",
+      "committed 6 write transactions in 6.4 s (0.94 per second)"
+    ]
+  },
+  {
+    "case_id": "A2-RR",
+    "kind": "ablation",
+    "name": "two fare deltas, lock on and off",
+    "isolation": "REPEATABLE READ",
+    "run": 1,
+    "started": "2026-11-25T20:49:58.196816+08:00",
+    "duration": "6.490414833s",
+    "outcome": "PASS",
+    "duration_ms": 6490,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "RR lock=on write A: status=200 version=3 duration=4028ms fare=22.00",
+      "RR lock=on write B: status=200 version=2 duration=2016ms fare=17.00",
+      "RR lock=on: want fare=22.00, got 22.00",
+      "RR lock=off write A: status=200 version=2 duration=2005ms fare=15.00",
+      "RR lock=off write B: status=200 version=3 duration=2008ms fare=17.00",
+      "RR lock=off: want fare=22.00, got 17.00"
+    ],
+    "final_values": {
+      "RR lock=off central": "version=3 fare=17.00",
+      "RR lock=off frag2": "version=3 fare=17.00",
+      "RR lock=on central": "version=3 fare=22.00",
+      "RR lock=on frag2": "version=3 fare=22.00",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000792": 3,
+        "1000000793": 3
+      },
+      "frag2": {
+        "1000000792": 3,
+        "1000000793": 3
+      }
+    },
+    "converged": true,
+    "notes": [
+      "RR lock=on: fare=22.00 location=100 version=3 deadlocks=0 lock_timeouts=0 lost=false",
+      "RR lock=off: fare=17.00 location=100 version=3 deadlocks=0 lock_timeouts=0 lost=true",
+      "committed 6 write transactions in 6.4 s (0.93 per second)"
+    ]
+  }
+]

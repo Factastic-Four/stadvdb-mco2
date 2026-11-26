@@ -1,0 +1,3 @@
+2026-11-25T20:13:05+08:00 F9                                run=1 PASS 
+2026-11-25T20:13:24+08:00 F9                                run=2 PASS 
+2026-11-25T20:13:28+08:00 F9                                run=3 FAIL central holds 5 duplicated inserts

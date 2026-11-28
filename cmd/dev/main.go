@@ -4,6 +4,7 @@
 //	go run ./cmd/dev setup   create .env, start the 3 nodes, load the sample if present,
 //	                         print row counts
 //	go run ./cmd/dev nuke    the pre-flight checklist: runs exactly what CI runs
+//	go run ./cmd/dev cloud   manage the three cloud VMs over ssh (see docs/CLOUD-OPS.md)
 package main
 
 import (
@@ -21,10 +22,10 @@ import (
 
 const (
 	composeFile = "deploy/docker-compose.yml"
-	usage       = "usage: go run ./cmd/dev setup|nuke|stats|demo|verify|cloudcheck [ENV_FILE]"
+	usage       = "usage: go run ./cmd/dev setup|nuke|stats|demo|verify|cloudcheck [ENV_FILE]|cloud COMMAND"
 )
 
-var maxExtraArguments = map[string]int{"cloudcheck": 1}
+var maxExtraArguments = map[string]int{"cloudcheck": 1, "cloud": 2}
 
 const skipLoadSampleFormat = "  skip Load sample: %s not found " +
 	"(see data/README.md, then run `go run ./cmd/loadsample`)\n"
@@ -45,10 +46,11 @@ func run(args []string) int {
 		"demo":       func([]string) bool { return demo() },
 		"verify":     func([]string) bool { return verify() },
 		"cloudcheck": cloudcheck,
+		"cloud":      cloud,
 	}
 	command, found := commands[args[0]]
 	if !found {
-		fmt.Fprintf(os.Stderr, "unknown command %q (want setup, nuke, stats, demo, verify or cloudcheck)\n",
+		fmt.Fprintf(os.Stderr, "unknown command %q (want setup, nuke, stats, demo, verify, cloudcheck or cloud)\n",
 			args[0])
 		return 2
 	}

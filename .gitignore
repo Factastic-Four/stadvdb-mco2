@@ -45,3 +45,6 @@ __pycache__/
 
 # real cloud env files (addresses and secrets)
 deploy/cloud-env/
+
+# real cloud host list (copy hosts.example.json)
+deploy/cloud/hosts.json

@@ -1,0 +1,5 @@
+[
+  {"alias": "s0", "role": "central", "address": "CHANGE_ME_central_private_ip"},
+  {"alias": "s1", "role": "frag2", "address": "CHANGE_ME_frag2_private_ip"},
+  {"alias": "s2", "role": "frag3", "address": "CHANGE_ME_frag3_private_ip"}
+]

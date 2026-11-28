@@ -44,6 +44,7 @@ A course project for STADVDB. The goal:
 - [Design decisions](./DESIGN.md), [Algorithms](./ALGORITHMS.md), [Test plan](./TEST-PLAN.md): the report material.
 - [Demo script](./DEMO.md): click-by-click steps for the live demo.
 - [Deploying on CCS Cloud](./DEPLOY-CLOUD.md): three machines, Docker or bare binary, checklist and rollback.
+- [Cloud operations](./CLOUD-OPS.md): SSH setup and the `cmd/dev cloud` commands.
 - [AI usage record](./AI-USAGE.md): per-member record for the report.
 
 ## Project Structure

@@ -6,6 +6,7 @@ data/*
 !data/README.md
 data/clean/
 data/raw/
+!data/sample.csv.gz
 
 
 # build output

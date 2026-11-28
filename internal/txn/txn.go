@@ -6,8 +6,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-
-	"stadvdb-mco2/internal/db"
 )
 
 // Read returns one trip.
@@ -87,13 +85,4 @@ func Insert(ctx context.Context, d *sql.DB, opts Options, trip Trip) (Trip, erro
 	}, func() { releaseID(opts.Role, allocatedID) })
 
 	return created, err
-}
-
-// RunConcurrent runs the given functions at the same time and waits for all.
-//
-// TODO: start all funcs behind a shared start barrier (sync.WaitGroup + closed
-// channel), collect each one's error and duration; used by the concurrency
-// test cases to get real overlap.
-func RunConcurrent(ctx context.Context, fns ...func(context.Context) error) []error {
-	return []error{db.ErrNotImplemented}
 }

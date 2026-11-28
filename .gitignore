@@ -42,3 +42,6 @@ __pycache__/
 # real cloud settings: addresses and secrets are never committed
 *.cloud.env
 
+
+# real cloud env files (addresses and secrets)
+deploy/cloud-env/

@@ -24,7 +24,7 @@ A course project for STADVDB. The goal:
 3. Test three concurrency cases (concurrent reads, read + write, write + write) on each of the four isolation levels, and four failure cases (central or a fragment is down while replicating, and recovery). Every case runs at least 3 times with logged results.
 4. Serve a web app on every node and write it up in the technical report, including its limitations.
 
-**Status: scaffold.** Node pages, the simulated crash, migrations, the sample loader and the test-runner skeleton work. Replication, recovery and the transaction scenarios are stubs (`TODO` comments, HTTP 501).
+**Status: runs on local Docker.** Replication, recovery, row locking and the test runner work. We have not deployed to CCS Cloud yet.
 
 ## Tech Stack
 

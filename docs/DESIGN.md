@@ -106,13 +106,18 @@ Result files in `results/`:
   `conflict_log` table with a unique key on trip ID, version and source node.
 
 ## 6. Limitations (required in the report)
-- **Status: fill in at the end.** Candidates so far:
+- **Status: current.** These limits apply to the system today. Review them
+  before the report.
   - Fragmentation is by pickup month only. A skewed dataset would split
     unevenly. The pickup month cannot be edited.
   - Central holds a full copy and is the first fallback for every node.
   - The schema is homogeneous. Mixed software is not tested.
   - A higher version wins even if it is not the later write. The node with
-    more writes wins. The conflict log records each case.
+    more writes wins. The conflict log records only ties. A lower version is
+    skipped without a log entry.
+  - In the V1 load test, Central lost 32.0% to 32.6% of committed writes per
+    isolation level with the row lock on, and 36.1% to 55.8% with it off (3
+    runs per level, `results/20261125-213442.json`).
   - Copies can differ for a short time, until the outbox is empty.
   - The sender stops at the first failed row for a target, so one stuck row
     delays the rest.

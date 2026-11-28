@@ -115,21 +115,21 @@ Every node serves the same endpoints.
 | `GET /healthz` | `ok`. Stays 200 during a simulated crash (it is the container healthcheck) |
 | `GET /api/status` | JSON: `role`, `node_id`, `up`, `db_ok`, `row_count`, `pending_outbox`, optional `error`. Does not touch the database while down |
 | `POST /admin/down`, `POST /admin/up` | Toggle the simulated-crash flag. JSON `{"down": bool}`, or the status fragment for htmx |
-| `POST /api/trips/{id}/read`, `/update`, `/delete` | 501 stub. Final behavior is in the doc comments in `internal/api/api.go` |
-| `POST /internal/replicate` | 501 stub (`internal/replication`) |
+| `POST /api/trips/{id}/read`, `/update`, `/delete` | Working and tested on local Docker. See [ALGORITHMS.md](./ALGORITHMS.md) section C |
+| `POST /internal/replicate` | Working and tested on local Docker (`internal/replication`). See [ALGORITHMS.md](./ALGORITHMS.md) A.5 |
 
 While down, every route except `/`, `/healthz`, `/api/status`, `/admin/*`, `/static/*` and `/fragments/*` answers 503.
 
 ## 6. Deploying on 3 Machines
 
-The repo has no per-machine compose file. For separate machines use one machine per role with the env vars from section 3. Replication and recovery are still stubs, so today a deployment shows pages, status and the crash flag only. Everything here is not tested here.
+Use one machine per role. With Docker, use `deploy/docker-compose.node.yml` as [DEPLOY-CLOUD.md](./DEPLOY-CLOUD.md) describes. The steps below set up a node by hand, with the env vars from section 3. Replication and recovery work on local Docker. We have not tested these steps on three machines.
 
 1. **MySQL.** Install MySQL 8, or run it bound to localhost. A database named `mco2` must exist (compose creates it; the node does not):
    ```bash
    docker run -d --name mco2-mysql -e MYSQL_ROOT_PASSWORD='<choose-a-password>' -e MYSQL_DATABASE=mco2 \
      -p 127.0.0.1:3306:3306 -v mco2-mysql-data:/var/lib/mysql mysql:8.0
    ```
-2. **Binary.** `CGO_ENABLED=0 go build -o node ./cmd/node`, or `docker build -f deploy/Dockerfile -t mco2-node .` and run with `--network host` on Linux. TODO: no published image and no service unit in the repo.
+2. **Binary.** `CGO_ENABLED=0 go build -o node ./cmd/node`, or `docker build -f deploy/Dockerfile -t mco2-node .` and run with `--network host` on Linux. We publish no image, so build it on each machine. For systemd, copy the `go build` binary to `/opt/mco2/bin/node-linux-amd64` and use `deploy/bare/node.service`.
 3. **Environment** (start from `deploy/env/<role>.env`; use `127.0.0.1` for MySQL and the other machines' addresses for `PEER_*`):
    ```bash
    set -a; . ./frag2.env; set +a

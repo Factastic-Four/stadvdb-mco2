@@ -1,0 +1,55 @@
+[
+  {
+    "case_id": "C2-RR",
+    "kind": "concurrency",
+    "name": "read + write",
+    "isolation": "REPEATABLE READ",
+    "run": 1,
+    "started": "2026-11-29T16:08:28.367192+08:00",
+    "duration": "7.680147792s",
+    "outcome": "PASS",
+    "duration_ms": 7680,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "update writer: status=200 version=2 duration=3021ms fare=41.50",
+      "update reader central: status=200 version=1 duration=44ms fare=10.00",
+      "update reader frag2: status=200 version=1 duration=34ms fare=10.00",
+      "update reader frag3: status=200 version=1 duration=34ms fare=10.00",
+      "after the update central: status=200 version=2 duration=111ms fare=41.50",
+      "after the update frag2: status=200 version=2 duration=13ms fare=41.50",
+      "after the update frag3: status=200 version=2 duration=16ms fare=41.50",
+      "delete writer: status=200 version=2 duration=3022ms",
+      "delete reader central: status=200 version=1 duration=36ms fare=10.00",
+      "delete reader frag2: status=200 version=1 duration=50ms fare=10.00",
+      "delete reader frag3: status=200 version=1 duration=50ms fare=10.00",
+      "after the delete central: status=404 version=0 duration=10ms error=trip 1000000391: not found",
+      "after the delete frag2: status=404 version=0 duration=11ms error=trip 1000000391: not found",
+      "after the delete frag3: status=404 version=0 duration=13ms error=trip 1000000391: not found"
+    ],
+    "final_values": {
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00",
+      "update+delete central": "deleted at version=2",
+      "update+delete frag2": "deleted at version=2"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000390": 2
+      },
+      "frag2": {
+        "1000000390": 2
+      }
+    },
+    "converged": true,
+    "notes": [
+      "update: reader on central saw the old row (version=1 fare=10.00 location=100) after 44ms, while the writer was uncommitted",
+      "update: reader on frag2 saw the old row (version=1 fare=10.00 location=100) after 34ms, while the writer was uncommitted",
+      "update: reader on frag3 saw the old row (version=1 fare=10.00 location=100) after 34ms, while the writer was uncommitted",
+      "delete: reader on central saw the old row (version=1 fare=10.00 location=100) after 36ms, while the writer was uncommitted",
+      "delete: reader on frag2 saw the old row (version=1 fare=10.00 location=100) after 50ms, while the writer was uncommitted",
+      "delete: reader on frag3 saw the old row (version=1 fare=10.00 location=100) after 50ms, while the writer was uncommitted",
+      "committed 4 write transactions in 7.4 s (0.54 per second)"
+    ]
+  }
+]

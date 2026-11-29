@@ -1,0 +1,64 @@
+[
+  {
+    "case_id": "V1L-RC",
+    "kind": "load",
+    "name": "mixed load, no row lock",
+    "isolation": "READ COMMITTED",
+    "run": 1,
+    "started": "2026-11-29T13:49:36.096655+08:00",
+    "duration": "31.181126125s",
+    "outcome": "PASS",
+    "duration_ms": 31181,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [],
+    "final_values": {
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00",
+      "setup frag3": "version=1 fare=10.00",
+      "trip 1000000164": "version=671 fare=432.00",
+      "trip 1000000165": "version=671 fare=460.00",
+      "trip 1000000166": "version=670 fare=467.00",
+      "trip 1000000167": "version=657 fare=438.00",
+      "trip 1000000168": "version=658 fare=450.00",
+      "trip 1000000169": "version=660 fare=440.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000164": 671,
+        "1000000165": 671,
+        "1000000166": 670,
+        "1000000167": 657,
+        "1000000168": 658,
+        "1000000169": 660
+      },
+      "frag2": {
+        "1000000164": 671,
+        "1000000165": 671,
+        "1000000166": 670
+      },
+      "frag3": {
+        "1000000167": 657,
+        "1000000168": 658,
+        "1000000169": 660
+      }
+    },
+    "converged": true,
+    "notes": [
+      "12 clients over 3 nodes on 6 hot trips for 20s, half reads, half fare_delta writes, lock=false",
+      "origin: 588.95 committed tx/s (294.43 writes/s) over 20.0 s",
+      "replication lag: 3043 rows PENDING when the load stopped, drained in 9374 ms",
+      "lost updates: 3266 of 5893 committed writes"
+    ],
+    "tps_all": 588.95,
+    "tps_writes": 294.43,
+    "reads": 5895,
+    "writes": 5893,
+    "errors_1213": 0,
+    "errors_1205": 0,
+    "total_409": 0,
+    "other_errors": 0,
+    "pending_at_stop": 3043,
+    "drain_ms": 9374
+  }
+]

@@ -1,11 +1,11 @@
 import csv
 import json
+import re
+import sys
 from pathlib import Path
 from statistics import mean
 
-ROOT = Path(__file__).resolve().parent.parent
-SOURCES = [f"20261125-{t}.json" for t in ("195541", "205915", "211248", "213442", "204824")]
-OUT = ROOT / "results-summary"
+RUN_IN_NAME = re.compile(r"^(?P<case>.+)-run(?P<run>\d+)-")
 
 COLUMNS = {
     "case_id": "case_id",
@@ -53,12 +53,29 @@ def text(value):
     return "" if value is None else value
 
 
-def load():
-    runs = []
-    for source in SOURCES:
-        with open(ROOT / "results" / source, encoding="utf-8") as file:
-            runs += [{**run, "source_file": source} for run in json.load(file)]
-    return runs
+def runs_in(path):
+    named = RUN_IN_NAME.match(path.name)
+    with open(path, encoding="utf-8") as file:
+        runs = json.load(file)
+    for run in runs:
+        if named:
+            if run["case_id"] != named["case"]:
+                raise SystemExit(f"{path.name}: holds {run['case_id']}")
+            run["run"] = int(named["run"])
+        yield {**run, "source_file": path.name}, bool(named)
+
+
+def load(folder):
+    loaded = [item for path in sorted(folder.glob("*.json")) for item in runs_in(path)]
+    if not loaded:
+        raise SystemExit(f"no .json results in {folder}")
+    loaded.sort(key=lambda item: item[0]["started"])
+    seen = {}
+    for run, named in loaded:
+        seen[run["case_id"]] = seen.get(run["case_id"], 0) + 1
+        if not named:
+            run["run"] = seen[run["case_id"]]
+    return [run for run, _ in loaded]
 
 
 def stats(prefix, values):
@@ -78,7 +95,7 @@ def summarize(runs):
         tps = [r["tps_all"] for r in group if "tps_all" in r] if case in ("V1", "V1L") else []
         rows.append({
             "case": case,
-            "level": group[0]["isolation"],
+            "level": group[0].get("isolation", ""),
             "runs": len(group),
             "passes": sum(r["outcome"] == "PASS" for r in group),
             **stats("duration_s", [r["duration_ms"] / 1000 for r in group]),
@@ -90,16 +107,19 @@ def summarize(runs):
     return rows
 
 
-def write(name, columns, rows):
-    with open(OUT / name, "w", newline="", encoding="utf-8") as file:
+def write(folder, name, columns, rows):
+    with open(folder / name, "w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, columns, restval="", lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
-    print(f"{OUT.name}/{name}: {len(rows)} rows")
+    print(f"{folder / name}: {len(rows)} rows")
 
 
 def main():
-    runs = load()
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: python3 -I tools/merge_results.py FOLDER")
+    folder = Path(sys.argv[1])
+    runs = load(folder)
     found = dict.fromkeys(key for run in runs for key in run if key != "source_file")
     keys = [k for k in COLUMNS if k in found] + [k for k in found if k not in COLUMNS]
     columns = [COLUMNS.get(k, k) for k in keys] + ["source_file"]
@@ -109,9 +129,8 @@ def main():
         for run in runs
     ]
     summary = summarize(runs)
-    OUT.mkdir(exist_ok=True)
-    write("all-runs.csv", columns, all_rows)
-    write("summary.csv", list(summary[0]), summary)
+    write(folder, "all-runs.csv", columns, all_rows)
+    write(folder, "summary.csv", list(summary[0]), summary)
 
 
 if __name__ == "__main__":

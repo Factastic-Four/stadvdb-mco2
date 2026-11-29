@@ -1,0 +1,113 @@
+[
+  {
+    "case_id": "F8",
+    "kind": "failure",
+    "name": "central down: write forwarded to the owner",
+    "run": 1,
+    "started": "2026-11-29T13:37:11.583667+08:00",
+    "duration": "1.823951875s",
+    "outcome": "PASS",
+    "duration_ms": 1823,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "update through frag2: status=200 version=2 duration=19ms fare=44.50",
+      "outbox of frag3 for trip 1000000012: PENDING, attempts=1",
+      "outbox of frag3 for trip 1000000012: SENT, attempts=1"
+    ],
+    "final_values": {
+      "setup central": "version=1 fare=10.00",
+      "setup frag3": "version=1 fare=10.00",
+      "trip 1000000012 central": "version=2 fare=44.50",
+      "trip 1000000012 frag3": "version=2 fare=44.50"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000012": 2
+      },
+      "frag3": {
+        "1000000012": 2
+      }
+    },
+    "converged": true,
+    "notes": [
+      "committed on frag3 through frag2, with its outbox row PENDING",
+      "committed 2 write transactions in 1.4 s (1.43 per second)",
+      "conflict_log rows on central: before 3, after 3"
+    ]
+  },
+  {
+    "case_id": "F8",
+    "kind": "failure",
+    "name": "central down: write forwarded to the owner",
+    "run": 2,
+    "started": "2026-11-29T13:37:13.407767+08:00",
+    "duration": "3.845897625s",
+    "outcome": "PASS",
+    "duration_ms": 3845,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "update through frag2: status=200 version=2 duration=30ms fare=44.50",
+      "outbox of frag3 for trip 1000000013: PENDING, attempts=1",
+      "outbox of frag3 for trip 1000000013: SENT, attempts=1"
+    ],
+    "final_values": {
+      "setup central": "version=1 fare=10.00",
+      "setup frag3": "version=1 fare=10.00",
+      "trip 1000000013 central": "version=2 fare=44.50",
+      "trip 1000000013 frag3": "version=2 fare=44.50"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000013": 2
+      },
+      "frag3": {
+        "1000000013": 2
+      }
+    },
+    "converged": true,
+    "notes": [
+      "committed on frag3 through frag2, with its outbox row PENDING",
+      "committed 2 write transactions in 3.3 s (0.60 per second)",
+      "conflict_log rows on central: before 3, after 3"
+    ]
+  },
+  {
+    "case_id": "F8",
+    "kind": "failure",
+    "name": "central down: write forwarded to the owner",
+    "run": 3,
+    "started": "2026-11-29T13:37:17.253711+08:00",
+    "duration": "3.144637125s",
+    "outcome": "PASS",
+    "duration_ms": 3144,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "update through frag2: status=200 version=2 duration=31ms fare=44.50",
+      "outbox of frag3 for trip 1000000014: PENDING, attempts=0",
+      "outbox of frag3 for trip 1000000014: SENT, attempts=1"
+    ],
+    "final_values": {
+      "setup central": "version=1 fare=10.00",
+      "setup frag3": "version=1 fare=10.00",
+      "trip 1000000014 central": "version=2 fare=44.50",
+      "trip 1000000014 frag3": "version=2 fare=44.50"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000014": 2
+      },
+      "frag3": {
+        "1000000014": 2
+      }
+    },
+    "converged": true,
+    "notes": [
+      "committed on frag3 through frag2, with its outbox row PENDING",
+      "committed 2 write transactions in 2.6 s (0.77 per second)",
+      "conflict_log rows on central: before 3, after 3"
+    ]
+  }
+]

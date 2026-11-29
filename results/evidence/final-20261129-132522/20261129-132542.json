@@ -1,0 +1,116 @@
+[
+  {
+    "case_id": "F5",
+    "kind": "failure",
+    "name": "node stops right after a commit",
+    "run": 1,
+    "started": "2026-11-29T13:25:42.561745+08:00",
+    "duration": "819.684041ms",
+    "outcome": "PASS",
+    "duration_ms": 819,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "update on frag2: status=200 version=2 duration=5ms fare=44.50",
+      "outbox of frag2 for trip 1000000000: PENDING, attempts=2",
+      "outbox of frag2 for trip 1000000000: SENT, attempts=2"
+    ],
+    "final_values": {
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00",
+      "trip 1000000000 central": "version=2 fare=44.50",
+      "trip 1000000000 frag2": "version=2 fare=44.50"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000000": 2
+      },
+      "frag2": {
+        "1000000000": 2
+      }
+    },
+    "converged": true,
+    "notes": [
+      "flag mode: the node is flagged down and MySQL keeps running",
+      "after the restart the row and its PENDING outbox row both existed",
+      "committed 2 write transactions in 0.6 s (3.40 per second)",
+      "conflict_log rows on central: before 0, after 0"
+    ]
+  },
+  {
+    "case_id": "F5",
+    "kind": "failure",
+    "name": "node stops right after a commit",
+    "run": 2,
+    "started": "2026-11-29T13:25:43.381602+08:00",
+    "duration": "4.371575917s",
+    "outcome": "PASS",
+    "duration_ms": 4371,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "update on frag2: status=200 version=2 duration=73ms fare=44.50",
+      "outbox of frag2 for trip 1000000001: PENDING, attempts=2",
+      "outbox of frag2 for trip 1000000001: SENT, attempts=2"
+    ],
+    "final_values": {
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00",
+      "trip 1000000001 central": "version=2 fare=44.50",
+      "trip 1000000001 frag2": "version=2 fare=44.50"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000001": 2
+      },
+      "frag2": {
+        "1000000001": 2
+      }
+    },
+    "converged": true,
+    "notes": [
+      "flag mode: the node is flagged down and MySQL keeps running",
+      "after the restart the row and its PENDING outbox row both existed",
+      "committed 2 write transactions in 3.4 s (0.59 per second)",
+      "conflict_log rows on central: before 0, after 0"
+    ]
+  },
+  {
+    "case_id": "F5",
+    "kind": "failure",
+    "name": "node stops right after a commit",
+    "run": 3,
+    "started": "2026-11-29T13:25:47.75321+08:00",
+    "duration": "8.037653625s",
+    "outcome": "PASS",
+    "duration_ms": 8037,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "update on frag2: status=200 version=2 duration=43ms fare=44.50",
+      "outbox of frag2 for trip 1000000002: PENDING, attempts=2",
+      "outbox of frag2 for trip 1000000002: SENT, attempts=2"
+    ],
+    "final_values": {
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00",
+      "trip 1000000002 central": "version=2 fare=44.50",
+      "trip 1000000002 frag2": "version=2 fare=44.50"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000002": 2
+      },
+      "frag2": {
+        "1000000002": 2
+      }
+    },
+    "converged": true,
+    "notes": [
+      "flag mode: the node is flagged down and MySQL keeps running",
+      "after the restart the row and its PENDING outbox row both existed",
+      "committed 2 write transactions in 5.3 s (0.38 per second)",
+      "conflict_log rows on central: before 0, after 0"
+    ]
+  }
+]

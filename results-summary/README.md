@@ -7,8 +7,9 @@
 | `summary.csv` | one case at one isolation level, over all its runs | compare levels at a glance |
 | `all-runs.csv` | one run | check what happened in a single run |
 
-Both are generated from the JSON files in `results/`. To rebuild them, run
-`python3 -I tools/merge_results.py`. Do not edit the CSV files by hand.
+The files in this folder hold the 2025-11-25 set and are no longer rebuilt. For a newer set, run
+`python3 -I tools/merge_results.py FOLDER`, for example with `results/final/cloud`. It writes both
+files into that folder. Do not edit the CSV files by hand.
 
 ## Read this first
 

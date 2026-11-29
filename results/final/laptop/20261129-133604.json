@@ -1,0 +1,137 @@
+[
+  {
+    "case_id": "F6",
+    "kind": "failure",
+    "name": "the same change is delivered twice",
+    "run": 1,
+    "started": "2026-11-29T13:36:04.448848+08:00",
+    "duration": "7.630453292s",
+    "outcome": "PASS",
+    "duration_ms": 7630,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "update on frag2: status=200 version=2 duration=78ms fare=44.50",
+      "outbox of frag2 for trip 1000000003: SENT, attempts=0",
+      "replicate trip 1000000003 to central: status=200",
+      "replicate trip 1000000003 to central: status=200",
+      "replicate trip 1000000003 to central: status=200",
+      "replicate trip 1000000003 to central: status=200"
+    ],
+    "final_values": {
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00",
+      "trip 1000000003 central": "version=2 fare=44.50",
+      "trip 1000000003 frag2": "version=2 fare=44.50"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000003": 2
+      },
+      "frag2": {
+        "1000000003": 2
+      }
+    },
+    "converged": true,
+    "notes": [
+      "resending the delivered change",
+      "copy 1 of trip 1000000003: conflict rows=0 (want 0)",
+      "copy 2 of trip 1000000003: conflict rows=0 (want 0)",
+      "sending a tied change with a different fare",
+      "copy 1 of trip 1000000003: conflict rows=1 (want 1)",
+      "copy 2 of trip 1000000003: conflict rows=1 (want 1)",
+      "committed 2 write transactions in 6.3 s (0.32 per second)",
+      "conflict_log rows on central: before 0, after 1"
+    ]
+  },
+  {
+    "case_id": "F6",
+    "kind": "failure",
+    "name": "the same change is delivered twice",
+    "run": 2,
+    "started": "2026-11-29T13:36:12.079251+08:00",
+    "duration": "5.630682167s",
+    "outcome": "PASS",
+    "duration_ms": 5630,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "update on frag2: status=200 version=2 duration=152ms fare=44.50",
+      "outbox of frag2 for trip 1000000004: SENT, attempts=0",
+      "replicate trip 1000000004 to central: status=200",
+      "replicate trip 1000000004 to central: status=200",
+      "replicate trip 1000000004 to central: status=200",
+      "replicate trip 1000000004 to central: status=200"
+    ],
+    "final_values": {
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00",
+      "trip 1000000004 central": "version=2 fare=44.50",
+      "trip 1000000004 frag2": "version=2 fare=44.50"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000004": 2
+      },
+      "frag2": {
+        "1000000004": 2
+      }
+    },
+    "converged": true,
+    "notes": [
+      "resending the delivered change",
+      "copy 1 of trip 1000000004: conflict rows=0 (want 0)",
+      "copy 2 of trip 1000000004: conflict rows=0 (want 0)",
+      "sending a tied change with a different fare",
+      "copy 1 of trip 1000000004: conflict rows=1 (want 1)",
+      "copy 2 of trip 1000000004: conflict rows=1 (want 1)",
+      "committed 2 write transactions in 4.5 s (0.45 per second)",
+      "conflict_log rows on central: before 1, after 2"
+    ]
+  },
+  {
+    "case_id": "F6",
+    "kind": "failure",
+    "name": "the same change is delivered twice",
+    "run": 3,
+    "started": "2026-11-29T13:36:17.710059+08:00",
+    "duration": "3.192920792s",
+    "outcome": "PASS",
+    "duration_ms": 3192,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "update on frag2: status=200 version=2 duration=27ms fare=44.50",
+      "outbox of frag2 for trip 1000000005: SENT, attempts=0",
+      "replicate trip 1000000005 to central: status=200",
+      "replicate trip 1000000005 to central: status=200",
+      "replicate trip 1000000005 to central: status=200",
+      "replicate trip 1000000005 to central: status=200"
+    ],
+    "final_values": {
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00",
+      "trip 1000000005 central": "version=2 fare=44.50",
+      "trip 1000000005 frag2": "version=2 fare=44.50"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000005": 2
+      },
+      "frag2": {
+        "1000000005": 2
+      }
+    },
+    "converged": true,
+    "notes": [
+      "resending the delivered change",
+      "copy 1 of trip 1000000005: conflict rows=0 (want 0)",
+      "copy 2 of trip 1000000005: conflict rows=0 (want 0)",
+      "sending a tied change with a different fare",
+      "copy 1 of trip 1000000005: conflict rows=1 (want 1)",
+      "copy 2 of trip 1000000005: conflict rows=1 (want 1)",
+      "committed 2 write transactions in 2.8 s (0.72 per second)",
+      "conflict_log rows on central: before 2, after 3"
+    ]
+  }
+]

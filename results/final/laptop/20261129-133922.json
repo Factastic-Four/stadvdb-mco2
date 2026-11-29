@@ -1,0 +1,116 @@
+[
+  {
+    "case_id": "C2R-RU",
+    "kind": "concurrency",
+    "name": "repeatable read",
+    "isolation": "READ UNCOMMITTED",
+    "run": 1,
+    "started": "2026-11-29T13:39:22.758516+08:00",
+    "duration": "3.420082541s",
+    "outcome": "PASS",
+    "duration_ms": 3420,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "repeat writer: status=200 version=2 duration=13ms fare=41.50",
+      "repeat reader: status=200 version=2 duration=3006ms fare=41.50",
+      "after the writer central: status=200 version=2 duration=1ms fare=41.50",
+      "after the writer frag2: status=200 version=2 duration=2ms fare=41.50",
+      "after the writer frag3: status=200 version=2 duration=3ms fare=41.50"
+    ],
+    "final_values": {
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000050": 2
+      },
+      "frag2": {
+        "1000000050": 2
+      }
+    },
+    "converged": true,
+    "notes": [
+      "first read: version=1 fare=10.00 location=100; second read: version=2 fare=41.50 location=177; the reads differ (non-repeatable read)",
+      "the writer did not wait (13 ms) and committed between the reads: true",
+      "committed 2 write transactions in 3.3 s (0.60 per second)"
+    ]
+  },
+  {
+    "case_id": "C2R-RU",
+    "kind": "concurrency",
+    "name": "repeatable read",
+    "isolation": "READ UNCOMMITTED",
+    "run": 2,
+    "started": "2026-11-29T13:39:26.178654+08:00",
+    "duration": "3.771904709s",
+    "outcome": "PASS",
+    "duration_ms": 3771,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "repeat writer: status=200 version=2 duration=36ms fare=41.50",
+      "repeat reader: status=200 version=2 duration=3008ms fare=41.50",
+      "after the writer central: status=200 version=2 duration=2ms fare=41.50",
+      "after the writer frag2: status=200 version=2 duration=2ms fare=41.50",
+      "after the writer frag3: status=200 version=2 duration=4ms fare=41.50"
+    ],
+    "final_values": {
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000051": 2
+      },
+      "frag2": {
+        "1000000051": 2
+      }
+    },
+    "converged": true,
+    "notes": [
+      "first read: version=1 fare=10.00 location=100; second read: version=2 fare=41.50 location=177; the reads differ (non-repeatable read)",
+      "the writer did not wait (36 ms) and committed between the reads: true",
+      "committed 2 write transactions in 3.7 s (0.54 per second)"
+    ]
+  },
+  {
+    "case_id": "C2R-RU",
+    "kind": "concurrency",
+    "name": "repeatable read",
+    "isolation": "READ UNCOMMITTED",
+    "run": 3,
+    "started": "2026-11-29T13:39:29.950543+08:00",
+    "duration": "4.615673083s",
+    "outcome": "PASS",
+    "duration_ms": 4615,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "repeat writer: status=200 version=2 duration=51ms fare=41.50",
+      "repeat reader: status=200 version=2 duration=3015ms fare=41.50",
+      "after the writer central: status=200 version=2 duration=3ms fare=41.50",
+      "after the writer frag2: status=200 version=2 duration=2ms fare=41.50",
+      "after the writer frag3: status=200 version=2 duration=6ms fare=41.50"
+    ],
+    "final_values": {
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000052": 2
+      },
+      "frag2": {
+        "1000000052": 2
+      }
+    },
+    "converged": true,
+    "notes": [
+      "first read: version=1 fare=10.00 location=100; second read: version=2 fare=41.50 location=177; the reads differ (non-repeatable read)",
+      "the writer did not wait (51 ms) and committed between the reads: true",
+      "committed 2 write transactions in 4.5 s (0.44 per second)"
+    ]
+  }
+]

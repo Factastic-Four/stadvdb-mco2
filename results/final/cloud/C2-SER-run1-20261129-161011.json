@@ -1,0 +1,55 @@
+[
+  {
+    "case_id": "C2-SER",
+    "kind": "concurrency",
+    "name": "read + write",
+    "isolation": "SERIALIZABLE",
+    "run": 1,
+    "started": "2026-11-29T16:10:11.697599+08:00",
+    "duration": "7.953177791s",
+    "outcome": "PASS",
+    "duration_ms": 7953,
+    "deadlocks": 0,
+    "lock_timeouts": 0,
+    "values_seen": [
+      "update writer: status=200 version=2 duration=3017ms fare=41.50",
+      "update reader central: status=200 version=2 duration=2026ms fare=41.50",
+      "update reader frag2: status=200 version=1 duration=44ms fare=10.00",
+      "update reader frag3: status=200 version=2 duration=2026ms fare=41.50",
+      "after the update central: status=200 version=2 duration=152ms fare=41.50",
+      "after the update frag2: status=200 version=2 duration=11ms fare=41.50",
+      "after the update frag3: status=200 version=2 duration=16ms fare=41.50",
+      "delete writer: status=200 version=2 duration=3159ms",
+      "delete reader central: status=404 version=0 duration=2169ms error=trip 1000000418: not found",
+      "delete reader frag2: status=200 version=1 duration=27ms fare=10.00",
+      "delete reader frag3: status=404 version=0 duration=2169ms error=trip 1000000418: not found",
+      "after the delete central: status=404 version=0 duration=12ms error=trip 1000000418: not found",
+      "after the delete frag2: status=404 version=0 duration=13ms error=trip 1000000418: not found",
+      "after the delete frag3: status=404 version=0 duration=17ms error=trip 1000000418: not found"
+    ],
+    "final_values": {
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00",
+      "update+delete central": "deleted at version=2",
+      "update+delete frag2": "deleted at version=2"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000417": 2
+      },
+      "frag2": {
+        "1000000417": 2
+      }
+    },
+    "converged": true,
+    "notes": [
+      "update: reader on central saw the new row (version=2 fare=41.50 location=177) after 2026ms, once the writer could have committed",
+      "update: reader on frag2 saw the old row (version=1 fare=10.00 location=100) after 44ms, while the writer was uncommitted",
+      "update: reader on frag3 saw the new row (version=2 fare=41.50 location=177) after 2026ms, once the writer could have committed",
+      "delete: reader on central saw not found (HTTP 404) after 2169ms, once the writer could have committed",
+      "delete: reader on frag2 saw the old row (version=1 fare=10.00 location=100) after 27ms, while the writer was uncommitted",
+      "delete: reader on frag3 saw not found (HTTP 404) after 2169ms, once the writer could have committed",
+      "committed 4 write transactions in 7.6 s (0.52 per second)"
+    ]
+  }
+]

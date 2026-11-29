@@ -1,0 +1,56 @@
+[
+  {
+    "case_id": "C3-SER",
+    "kind": "concurrency",
+    "name": "write + write",
+    "isolation": "SERIALIZABLE",
+    "run": 1,
+    "started": "2026-11-29T16:10:36.415111+08:00",
+    "duration": "18.334575708s",
+    "outcome": "PASS",
+    "duration_ms": 18334,
+    "deadlocks": 0,
+    "lock_timeouts": 1,
+    "values_seen": [
+      "same node update A: status=200 version=3 duration=4092ms fare=21.50",
+      "same node update B: status=200 version=2 duration=2043ms fare=33.25",
+      "update beside delete: status=404 version=0 duration=2021ms error=trip 1000000424: not found",
+      "soft delete: status=200 version=2 duration=2032ms",
+      "across nodes, central: status=200 version=2 duration=2022ms fare=21.50",
+      "across nodes, frag2: status=200 version=2 duration=2032ms fare=33.25",
+      "long hold update A: status=409 version=0 duration=5014ms error=lock wait timeout: Error 1205 (HY000): Lock wait timeout exceeded; try restarting transaction",
+      "long hold update B: status=200 version=2 duration=8058ms fare=33.25"
+    ],
+    "final_values": {
+      "across nodes central": "version=2 fare=21.50",
+      "across nodes frag2": "version=2 fare=21.50",
+      "long hold central": "version=2 fare=33.25",
+      "long hold frag2": "version=2 fare=33.25",
+      "same node central": "version=3 fare=21.50",
+      "same node frag2": "version=3 fare=21.50",
+      "setup central": "version=1 fare=10.00",
+      "setup frag2": "version=1 fare=10.00",
+      "update+delete central": "deleted at version=2",
+      "update+delete frag2": "deleted at version=2"
+    },
+    "versions_by_node": {
+      "central": {
+        "1000000423": 3,
+        "1000000425": 2,
+        "1000000426": 2
+      },
+      "frag2": {
+        "1000000423": 3,
+        "1000000425": 2,
+        "1000000426": 2
+      }
+    },
+    "converged": true,
+    "notes": [
+      "across nodes: the write from central survived (version=2 fare=21.50)",
+      "across nodes: conflicts logged on central for trip 1000000425: 1",
+      "long hold: the waiting writer ended with 1205, as expected",
+      "committed 10 write transactions in 18.1 s (0.55 per second)"
+    ]
+  }
+]

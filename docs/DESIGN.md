@@ -1,4 +1,4 @@
-###### Setup as of 11-21-26
+###### Setup as of 11-29-26
 
 ---
 
@@ -36,6 +36,7 @@ before the report is written.
 - Details: ALGORITHMS.md section A.
 
 ## 3. Isolation level choice
+- **Status: DECIDED (READ COMMITTED, issue #14).**
 
 **The default isolation level is READ COMMITTED (RC).** It prevents dirty reads without making readers wait for writers. The stricter levels add guarantees that current requests do not need (REPEATABLE READ) or add waiting and deadlocks (SERIALIZABLE).
 
@@ -145,10 +146,13 @@ Result files in `results/`:
   - "Node down" is simulated by a flag in the app, while MySQL keeps running.
     A real stop with `CRASH_MODE=docker` is closer but only works for
     containers on the machine that runs the testrunner.
-  - Docker on one machine: all three nodes share the CPU, disk and clock, and
-    the network between them never fails or slows down. Timings and lock-wait
-    results are not representative of three separate machines. This changes if
-    the CCS Cloud deployment is completed.
+  - Cloud pass: three separate machines on the CCS Cloud (private network,
+    separate disks and clocks). Results from this pass reflect real network
+    latency between nodes.
+  - Laptop pass: all three nodes run in Docker on one machine and share the
+    CPU, disk and clock. The network between them never fails or slows down.
+    Timings and lock-wait results from this pass are not comparable to the
+    cloud pass.
   - `docker-compose.yml` uses dev passwords and no TLS. `CLUSTER_SECRET` is
     one shared secret, sent over plain HTTP and shown in the node's web page.
     It keeps casual calls out of `/admin` and `/internal`, but it is not
@@ -164,6 +168,5 @@ Result files in `results/`:
 - The pickup month, not the ID, decides which node owns a row.
 
 ## Open decisions summary
-1. Default isolation level (from the test grid)
-2. Limitations text (finalize at the end)
-3. Fragmentation wording to confirm with sir lief
+1. Limitations text (finalize at the end)
+2. Fragmentation wording to confirm with sir lief

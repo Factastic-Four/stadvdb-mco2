@@ -44,17 +44,17 @@ before the report is written.
 
 | Level | Read during an uncommitted write (C2) | Two reads in one transaction (C2R) | Lost updates, row lock on (V1) | Lost updates, row lock off (V1L) | Deadlocks (V1L) |
 |---|---|---|---|---|---|
-| READ UNCOMMITTED | Saw uncommitted data, no wait | Differed; writer did not wait | 32.6% | 40.7% | 0 |
-| READ COMMITTED | Saw the old row, no wait | Differed; writer did not wait | 32.1% | 55.4% | 0 |
-| REPEATABLE READ | Saw the old row, no wait | Matched; writer did not wait | 32.6% | 55.8% | 0 |
-| SERIALIZABLE | Waited about 2 s, then saw the committed result | Matched; writer waited about 2 s | 32.0% | 36.1% | 708 |
+| READ UNCOMMITTED | Saw uncommitted data, no wait | Differed; writer did not wait | 32.5% | 41.6% | 0 |
+| READ COMMITTED | Saw the old row, no wait | Differed; writer did not wait | 33.3% | 54.9% | 0 |
+| REPEATABLE READ | Saw the old row, no wait | Matched; writer did not wait | 33.5% | 55.6% | 0 |
+| SERIALIZABLE | Waited about 2 s, then saw the committed result | Matched; writer waited about 2 s | 32.9% | 35.4% | 1288 |
 
 Each case ran 3 times per level. C2 results describe the readers on central and frag3 (12 reads per level); frag2 read its own copy without waiting. Lost updates are a share of committed writes, pooled over the 3 runs.
 
 ### Why READ COMMITTED
 
 - **Reads:** no read saw uncommitted data or waited for a writer.
-- **Local writes:** every write locks its row with `FOR UPDATE`. In case A2, two concurrent fare increases lost no update with the lock on (4 of 4 runs) and lost one with it off (4 of 4 runs). REPEATABLE READ gave the same results. In case A1, updates to different columns lost nothing with or without the lock.
+- **Local writes:** every write locks its row with `FOR UPDATE`. In case A2, two concurrent fare increases lost no update with the lock on (3 of 3 runs) and lost one with it off (3 of 3 runs). REPEATABLE READ gave the same results. In case A1, updates to different columns lost nothing with or without the lock.
 - **Repeated reads:** no current request depends on two plain reads of a row matching.
 - **Replication:** the receiver runs at RC to avoid gap locks (ALGORITHMS C.12). This is a design argument that the tests do not compare across levels.
 
@@ -62,27 +62,31 @@ Each case ran 3 times per level. C2 results describe the readers on central and 
 
 - **READ UNCOMMITTED:** readers saw changes before they were committed.
 - **REPEATABLE READ:** it keeps repeated reads consistent without delaying the writer, which RC cannot do. Current requests do not need this, and it did not reduce lost updates in V1, V1L or the ablation.
-- **SERIALIZABLE:** readers waited in C2 and the writer waited in C2R. V1L had 708 deadlocks (7.1% of write attempts). It lost fewer updates than RC with the lock off, but normal writes keep the lock on, where the levels performed about the same.
+- **SERIALIZABLE:** readers waited in C2 and the writer waited in C2R. V1L had 1288 deadlocks (6.4% of write attempts). It lost fewer updates than RC with the lock off, but normal writes keep the lock on, where the levels performed about the same.
 
 ### Write conflicts
 
-In case C3, all four levels passed and converged, with no deadlocks and one intentional lock timeout each (1 run per level). When central and a fragment updated the same row, central's write survived.
+In case C3, all four levels passed and converged, with no deadlocks and an intentional lock timeout (3 runs per level, one timeout per run). When central and a fragment updated the same row, central's write survived.
 
 ### Limitations
 
-- No level prevents lost updates across nodes. Under V1 load, about 32% of committed writes were lost at every level with the row lock on. The design resolves differing copies by version, and central wins ties (ALGORITHMS C.10). V1 does not isolate how much of the loss comes from this.
+- No level prevents lost updates across nodes. Under V1 load, about 33% of committed writes were lost at every level with the row lock on. The design resolves differing copies by version, and central wins ties (ALGORITHMS C.10). V1 does not isolate how much of the loss comes from this.
 - Throughput varied too much between runs to rank the levels.
 - Revisit this choice if a transaction is added that must read the same data more than once.
 
 ### Sources
 
-Result files in `results/`:
+Result files in `results/final/`. C2 and C3 come from the cloud pass (commit `3a10dc2`), because
+the laptop pass did not run them. The other cases come from the laptop pass (code of commit
+`f58f6ce`). `summary.csv` and `all-runs.csv` in each folder summarize them.
 
-- C2: `20261125-205915.json`
-- C2R: `20261125-211248.json`
-- V1 and V1L: `20261125-213442.json`
-- A1 and A2: `20261125-132817.json` (3 runs) and `20261125-204824.json` (1 run)
-- C3: `20261125-204824.json`
+- C2: `cloud/C2-*-run*.json` (12 files, one per run)
+- C3: `cloud/C3-*-run*.json` (12 files, one per run)
+- C2R: `laptop/20261129-133922.json`, `20261129-133935.json`, `20261129-133950.json`,
+  `20261129-134004.json`
+- A1: `laptop/20261129-133744.json`, `20261129-133813.json`
+- A2: `laptop/20261129-133840.json`, `20261129-133901.json`
+- V1 and V1L: `laptop/20261129-134021.json` to `20261129-135258.json` (24 files, one per run)
 
 ## 4. Data transparency
 - **Status: DECIDED.**
@@ -116,9 +120,9 @@ Result files in `results/`:
   - A higher version wins even if it is not the later write. The node with
     more writes wins. The conflict log records only ties. A lower version is
     skipped without a log entry.
-  - In the V1 load test, Central lost 32.0% to 32.6% of committed writes per
-    isolation level with the row lock on, and 36.1% to 55.8% with it off (3
-    runs per level, `results/20261125-213442.json`).
+  - In the V1 load test, Central lost 32.5% to 33.5% of committed writes per
+    isolation level with the row lock on, and 35.4% to 55.6% with it off (3
+    runs per level, `results/final/laptop/all-runs.csv`).
   - Copies can differ for a short time, until the outbox is empty.
   - The sender stops at the first failed row for a target, so one stuck row
     delays the rest.

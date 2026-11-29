@@ -129,10 +129,10 @@ Example:
 
 4. A higher version wins even if it is not the later write. The node with
    more writes wins. The conflict log records only ties. A lower version is
-   skipped without a log entry. In the V1 load test, Central lost 32.0% to
-   32.6% of committed writes per isolation level with the row lock on, and
-   36.1% to 55.8% with it off (3 runs per level,
-   `results/20261125-213442.json`).
+   skipped without a log entry. In the V1 load test, Central lost 32.5% to
+   33.5% of committed writes per isolation level with the row lock on, and
+   35.4% to 55.6% with it off (3 runs per level,
+   `results/final/laptop/all-runs.csv`).
 5. Copies can differ for a short time, until the outbox is empty.
 6. The sender stops at the first failed row for a target, so one stuck row
    delays the rest.

@@ -50,6 +50,9 @@ func OutboxEmpty(ctx context.Context, env Env) (bool, error) {
 			return false, err
 		}
 		result, response := env.Client.Status(ctx, nodeURL)
+		if countUnknown(result, response) {
+			return false, unknownCount(role)
+		}
 		if err := response.Err(); err != nil {
 			return false, fmt.Errorf("%s: %w", role, err)
 		}

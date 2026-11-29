@@ -187,8 +187,8 @@ func (load *loadRun) sampleOther(response harness.Response) {
 func (load *loadRun) pendingRows() (int64, error) {
 	var total int64
 	for _, role := range harness.Roles {
-		state, response := load.env.Client.Status(load.ctx, load.url(role))
-		if err := response.Err(); err != nil {
+		state, response, err := load.env.KnownStatus(load.ctx, role)
+		if err := errors.Join(err, response.Err()); err != nil {
 			return total, fmt.Errorf("status of %s: %w", role, err)
 		}
 		total += state.PendingOutbox

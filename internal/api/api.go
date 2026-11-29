@@ -158,10 +158,13 @@ func (s *Server) status(ctx context.Context) status.Status {
 		return st // while "crashed" we do not touch the database
 	}
 
+	started := time.Now()
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	// COUNT(*) is a full index scan; fine for a few hundred thousand rows.
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM trips WHERE deleted = 0`).Scan(&st.RowCount); err != nil {
+		log.Printf("status: row count unavailable, COUNT(*) failed after %s: %v",
+			time.Since(started).Round(time.Millisecond), err)
 		st.Error = err.Error()
 		return st
 	}

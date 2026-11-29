@@ -28,9 +28,9 @@
         <dd>{{if .Status.Up}}<span class="up">UP</span>
             {{else}}<span class="down">DOWN</span>{{end}}</dd>
         <dt>Rows in trips</dt>
-        <dd>{{if .Status.Up}}{{.Status.RowCount}}{{else}}unavailable{{end}}</dd>
+        <dd>{{if .Status.CountKnown}}{{.Status.RowCount}}{{else}}unavailable{{end}}</dd>
         <dt>Pending outbox</dt>
-        <dd>{{if .Status.Up}}{{.Status.PendingOutbox}}{{else}}unavailable{{end}}</dd>
+        <dd>{{if .Status.CountKnown}}{{.Status.PendingOutbox}}{{else}}unavailable{{end}}</dd>
       </dl>
       {{if .Status.Up}}
         <button class="danger" hx-post="/admin/cluster/{{.Role}}/down"

@@ -9,9 +9,7 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
-	"net/http"
 	"os"
 	"os/exec"
 	"strings"
@@ -139,7 +137,7 @@ func setup() bool {
 			fmt.Printf("  FAILED %s: set %s_URL in .env\n", node.name, strings.ToUpper(node.name))
 			return false
 		}
-		rows, err := rowCount(node.url)
+		rows, err := rowCount(node.name, node.url)
 		if err != nil {
 			fmt.Printf("  FAILED %s status: %v\n", node.name, err)
 			return false
@@ -164,15 +162,13 @@ func runStep(label string, env []string, args ...string) (string, error) {
 	return buffer.String(), err
 }
 
-func rowCount(baseURL string) (int64, error) {
-	client := http.Client{Timeout: 5 * time.Second}
-	response, err := client.Get(baseURL + "/api/status")
+func rowCount(name, baseURL string) (int64, error) {
+	result, err := knownStatus(baseURL, countWait)
 	if err != nil {
 		return 0, err
 	}
-	defer response.Body.Close()
-	var status struct {
-		RowCount int64 `json:"row_count"`
+	if !result.CountKnown() {
+		return 0, fmt.Errorf("row count unavailable on %s", name)
 	}
-	return status.RowCount, json.NewDecoder(response.Body).Decode(&status)
+	return result.RowCount, nil
 }

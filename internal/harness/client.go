@@ -45,6 +45,7 @@ type Response struct {
 	Error       string
 	Duration    time.Duration
 	Unreachable bool
+	TimedOut    bool
 }
 
 func (r Response) OK() bool {
@@ -119,6 +120,7 @@ func buildResponse(code int, err error, elapsed time.Duration, parsed Body) Resp
 		response.Error = peerErr.Message
 	}
 	response.Unreachable = peer.IsUnreachable(err)
+	response.TimedOut = peer.IsTimeout(err)
 	return response
 }
 

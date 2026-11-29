@@ -2,6 +2,7 @@ package harness
 
 import (
 	"fmt"
+	"time"
 
 	"stadvdb-mco2/internal/config"
 )
@@ -14,6 +15,7 @@ type Env struct {
 	Frag3URL   string
 	Client     *Client
 	Crash      Controller
+	CountWait  time.Duration
 }
 
 func (e Env) URL(role string) (string, error) {

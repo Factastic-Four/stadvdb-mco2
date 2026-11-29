@@ -126,8 +126,10 @@ func TestOutboxEmpty(t *testing.T) {
 	}
 }
 
+const healthyReply = `{"up":true,"db_ok":true}`
+
 func TestOutboxEmptyWithAnUnreachableNode(t *testing.T) {
-	env := outboxEnv(t, `{"up":true}`, `{"up":true}`, `{"up":true}`)
+	env := outboxEnv(t, healthyReply, healthyReply, healthyReply)
 	closed := httptest.NewServer(http.NotFoundHandler())
 	env.Frag3URL = closed.URL
 	closed.Close()

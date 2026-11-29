@@ -1,17 +1,24 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"time"
 
 	"stadvdb-mco2/internal/envfile"
+	"stadvdb-mco2/internal/harness"
 	"stadvdb-mco2/internal/status"
 )
 
-const demoTimeout = 5 * time.Second
+const (
+	demoTimeout    = 5 * time.Second
+	countWait      = 60 * time.Second
+	countPollEvery = 250 * time.Millisecond
+)
 
 type demoNode struct {
 	name   string
@@ -48,11 +55,31 @@ func fetchStatus(baseURL string) (status.Status, error) {
 	return result, json.NewDecoder(response.Body).Decode(&result)
 }
 
+func knownStatus(baseURL string, wait time.Duration) (status.Status, error) {
+	var result status.Status
+	var err error
+	waitErr := harness.WaitUntil(context.Background(), func() (bool, error) {
+		result, err = fetchStatus(baseURL)
+		var netErr net.Error
+		if errors.As(err, &netErr) && netErr.Timeout() {
+			return false, err
+		}
+		return err != nil || !result.Up || result.CountKnown(), nil
+	}, countPollEvery, wait)
+	if errors.Is(waitErr, harness.ErrTimeout) {
+		if err != nil {
+			err = fmt.Errorf("row count unavailable: %w", err)
+		}
+		return result, err
+	}
+	return result, errors.Join(waitErr, err)
+}
+
 func collectReports(settings []string) []nodeReport {
 	reports := make([]nodeReport, 0, len(demoNodes))
 	for _, node := range demoNodes {
 		baseURL := envfile.Lookup(settings, node.urlKey, "")
-		result, err := fetchStatus(baseURL)
+		result, err := knownStatus(baseURL, countWait)
 		reports = append(reports, nodeReport{node.name, baseURL, result, err})
 	}
 	return reports
@@ -66,7 +93,10 @@ func nodeLine(report nodeReport) (string, bool) {
 	case !result.Up:
 		return fmt.Sprintf("  FAILED %s is DOWN (simulated crash): press Recover", report.name), false
 	case !result.DBOK:
-		return fmt.Sprintf("  FAILED %s database error: %s", report.name, result.Error), false
+		return fmt.Sprintf("  FAILED row count unavailable on %s: database error: %s",
+			report.name, result.Error), false
+	case !result.CountKnown():
+		return fmt.Sprintf("  FAILED row count unavailable on %s: %s", report.name, result.Error), false
 	case result.PendingOutbox > 0:
 		return fmt.Sprintf("  FAILED %s has %d pending outbox entries: wait until it is 0",
 			report.name, result.PendingOutbox), false

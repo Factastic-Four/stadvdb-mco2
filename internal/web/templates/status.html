@@ -11,10 +11,10 @@
     </span>
   </div>
   <div class="stat"><span class="label">Rows in trips</span>
-    <span class="value">{{if .Up}}{{.RowCount}}{{else}}unavailable{{end}}</span>
+    <span class="value">{{if .CountKnown}}{{.RowCount}}{{else}}unavailable{{end}}</span>
   </div>
   <div class="stat"><span class="label">Pending outbox</span>
-    <span class="value">{{if .Up}}{{.PendingOutbox}}{{else}}unavailable{{end}}</span>
+    <span class="value">{{if .CountKnown}}{{.PendingOutbox}}{{else}}unavailable{{end}}</span>
   </div>
   <div class="stat action">
     {{if .Up}}

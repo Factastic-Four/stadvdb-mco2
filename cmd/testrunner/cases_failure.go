@@ -185,8 +185,8 @@ func (o *outage) checkPending() error {
 	for _, check := range []string{"first", "after a pause"} {
 		for _, writer := range o.writersToDown() {
 			held := o.heldFor(writer)
-			state, response := o.env.Client.Status(o.ctx, o.url(writer))
-			if err := response.Err(); err != nil {
+			state, response, err := o.env.KnownStatus(o.ctx, writer)
+			if err := errors.Join(err, response.Err()); err != nil {
 				return fmt.Errorf("status of %s: %w", writer, err)
 			}
 			if held == 0 || state.PendingOutbox < int64(held) {

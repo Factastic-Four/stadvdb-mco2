@@ -48,13 +48,12 @@ func (r *ConvergenceReport) add(format string, args ...any) {
 func checkCounts(ctx context.Context, env Env, report *ConvergenceReport) {
 	complete := true
 	for _, role := range Roles {
-		nodeURL, err := env.URL(role)
+		result, response, err := env.KnownStatus(ctx, role)
 		if err != nil {
-			report.add("%s: %v", role, err)
+			report.add("%v", err)
 			complete = false
 			continue
 		}
-		result, response := env.Client.Status(ctx, nodeURL)
 		if problem := statusProblem(result.Up, response); problem != "" {
 			report.add("%s %s", role, problem)
 			complete = false

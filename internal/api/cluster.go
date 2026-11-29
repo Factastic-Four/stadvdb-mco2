@@ -109,7 +109,7 @@ func isClusterRole(role string) bool {
 }
 
 func (s *Server) cluster(w http.ResponseWriter, r *http.Request) {
-	s.render(w, "base", s.basePage("cluster", presentRequested(r)))
+	s.render(w, "base", s.basePage("cluster", r))
 }
 
 func (s *Server) clusterView(ctx context.Context, notice string) clusterView {
@@ -121,7 +121,9 @@ func (s *Server) clusterView(ctx context.Context, notice string) clusterView {
 }
 
 func (s *Server) clusterFragment(w http.ResponseWriter, r *http.Request) {
-	s.render(w, "cluster", s.clusterView(r.Context(), ""))
+	view := s.clusterView(r.Context(), "")
+	view.Public = isPublic(r)
+	s.render(w, "cluster", view)
 }
 
 func (s *Server) collectCluster(ctx context.Context) []clusterNode {

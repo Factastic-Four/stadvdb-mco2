@@ -34,6 +34,7 @@ type Config struct {
 	PeerFrag2URL     string // PEER_FRAG2_URL: base URL of the frag2 node
 	PeerFrag3URL     string // PEER_FRAG3_URL: base URL of the frag3 node
 	ListenAddr       string // LISTEN_ADDR (required)
+	PublicAddr       string // PUBLIC_ADDR: read-only public listener (empty = disabled)
 	DefaultIsolation string // DEFAULT_ISOLATION: defaults to DefaultIsolationName
 	ClusterSecret    string // CLUSTER_SECRET: shared secret for /admin and /internal (optional)
 	PeerTimeout      time.Duration

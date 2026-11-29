@@ -16,7 +16,7 @@
   <div class="stat"><span class="label">Pending outbox</span>
     <span class="value">{{if .CountKnown}}{{.PendingOutbox}}{{else}}unavailable{{end}}</span>
   </div>
-  <div class="stat action">
+  {{if not .Public}}<div class="stat action">
     {{if .Up}}
       <button class="danger" hx-post="/admin/down" hx-target="#status"
               hx-swap="outerHTML">Crash</button>
@@ -24,6 +24,6 @@
       <button class="go" hx-post="/admin/up" hx-target="#status"
               hx-swap="outerHTML">Recover</button>
     {{end}}
-  </div>
+  </div>{{end}}
 </div>
 {{end}}

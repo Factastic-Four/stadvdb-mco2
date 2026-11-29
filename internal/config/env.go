@@ -19,6 +19,7 @@ const (
 	envPeerFrag3URL       = "PEER_FRAG3_URL"
 	envListenAddr         = "LISTEN_ADDR"
 	envDefaultIsolation   = "DEFAULT_ISOLATION"
+	envPublicAddr         = "PUBLIC_ADDR"
 	envClusterSecret      = "CLUSTER_SECRET"
 	envPeerTimeoutMS      = "PEER_TIMEOUT_MS"
 	envLockWaitSeconds    = "LOCK_WAIT_SECONDS"
@@ -40,6 +41,7 @@ func fromLookup(lookup func(name string) string) (Config, error) {
 		PeerFrag2URL:     lookup(envPeerFrag2URL),
 		PeerFrag3URL:     lookup(envPeerFrag3URL),
 		ListenAddr:       lookup(envListenAddr),
+		PublicAddr:       lookup(envPublicAddr),
 		DefaultIsolation: lookup(envDefaultIsolation),
 		ClusterSecret:    lookup(envClusterSecret),
 	}

@@ -12,7 +12,7 @@
       <td>{{.Fare}}</td><td>{{.PickupMonth}}</td><td>{{.Version}}</td><td>{{.UpdatedAt}}</td>
     </tr>
     {{else}}<tr><td colspan="8" class="empty">
-      {{if .Available}}no trips here yet: run <code>go run ./cmd/dev setup</code>
+      {{if and .Available .Public}}no trips found{{else if .Available}}no trips here yet: run <code>go run ./cmd/dev setup</code>
       to load the sample, or insert one with the form{{else}}unavailable{{end}}
     </td></tr>
     {{end}}</tbody>

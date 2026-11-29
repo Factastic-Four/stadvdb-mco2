@@ -182,8 +182,8 @@ func (s *Server) status(ctx context.Context) status.Status {
 }
 
 func (s *Server) index(w http.ResponseWriter, r *http.Request) {
-	page := s.basePage("index", presentRequested(r))
-	page["Status"] = s.status(r.Context())
+	page := s.basePage("index", r)
+	page["Status"] = s.statusViewFor(r)
 	page["Isolation"] = s.isolationChoices()
 	page["CaseGroups"] = caseGroups()
 	page["TripsURL"] = tripsURL("", 0)
@@ -225,7 +225,7 @@ func (s *Server) internalFlush(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) statusFragment(w http.ResponseWriter, r *http.Request) {
-	s.render(w, "status", s.status(r.Context()))
+	s.render(w, "status", s.statusViewFor(r))
 }
 
 func (s *Server) logFragment(w http.ResponseWriter, r *http.Request) {
@@ -251,7 +251,7 @@ func (s *Server) adminSetDown(down bool) http.HandlerFunc {
 			s.recoveries.Go(s.runRecovery)
 		}
 		if r.Header.Get("HX-Request") != "" {
-			s.render(w, "status", s.status(r.Context()))
+			s.render(w, "status", s.statusViewFor(r))
 			return
 		}
 

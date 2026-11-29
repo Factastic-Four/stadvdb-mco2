@@ -1,11 +1,11 @@
 {{define "index-page"}}
 {{template "status" .Status}}
 
-<div class="columns">
-  <div class="column">
+<div class="columns{{if .Public}} readonly{{end}}">
+  {{if not .Public}}<div class="column">
     {{template "trip-tools" .}}
     {{template "run-cases" .}}
-  </div>
+  </div>{{end}}
   <div class="column">
     <h2>Trips</h2>
     <input type="search" name="search" class="search" placeholder="search by trip_id"

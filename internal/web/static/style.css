@@ -100,6 +100,13 @@ html.present body { max-width: none; }
   margin-top: var(--space-3);
 }
 .column { min-width: 0; }
+.public-crash {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
 .columns.readonly { grid-template-columns: minmax(0, 1fr); }
 .banner { padding: var(--space-2); color: var(--yellow); border: 1px solid var(--yellow); }
 .column > h2:first-child, .column > div:first-child > h2:first-child { margin-top: 0; }

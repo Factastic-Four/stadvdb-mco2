@@ -18,6 +18,7 @@ const (
 	DefaultLockWaitSeconds    = 5
 	DefaultRequestTimeoutSecs = 30
 	maxSecondsSetting         = 3600
+	DefaultPublicCrashSeconds = 30
 )
 
 const (
@@ -35,6 +36,8 @@ type Config struct {
 	PeerFrag3URL     string // PEER_FRAG3_URL: base URL of the frag3 node
 	ListenAddr       string // LISTEN_ADDR (required)
 	PublicAddr       string // PUBLIC_ADDR: read-only public listener (empty = disabled)
+	PublicCrashToken string // PUBLIC_CRASH_TOKEN: enables the public Crash (empty = disabled)
+	PublicCrashFor   time.Duration
 	DefaultIsolation string // DEFAULT_ISOLATION: defaults to DefaultIsolationName
 	ClusterSecret    string // CLUSTER_SECRET: shared secret for /admin and /internal (optional)
 	PeerTimeout      time.Duration

@@ -234,7 +234,8 @@ func (s *Server) basePage(page string, r *http.Request) map[string]any {
 	return map[string]any{
 		"Page": page, "NodeID": s.cfg.NodeID, "Role": s.cfg.Role,
 		"HeadersJSON": headers, "Public": public,
-		"Present": present, "NavQuery": query,
+		"CrashEnabled": public && s.cfg.PublicCrashToken != "",
+		"Present":      present, "NavQuery": query,
 		"ToggleURL": path + toggleQuery, "ToggleLabel": label,
 	}
 }

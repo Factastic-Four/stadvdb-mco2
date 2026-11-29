@@ -24,17 +24,19 @@ import (
 )
 
 type Server struct {
-	ctx    context.Context
-	cfg    config.Config
-	db     *sql.DB
-	tmpl   *template.Template
-	down   atomic.Bool // simulated crash flag, toggled by /admin/down and /admin/up
-	recvr  *replication.Receiver
-	events *eventlog.Log
-	store  Store
-	lister Lister
-	peers  Peers
-	cases  caseHost
+	ctx       context.Context
+	cfg       config.Config
+	db        *sql.DB
+	tmpl      *template.Template
+	down      atomic.Bool // simulated crash flag, toggled by /admin/down and /admin/up
+	downLock  sync.Mutex
+	downEpoch uint64
+	recvr     *replication.Receiver
+	events    *eventlog.Log
+	store     Store
+	lister    Lister
+	peers     Peers
+	cases     caseHost
 	// recoveries tracks the recovery runs started by /admin/up.
 	recoveries sync.WaitGroup
 }
@@ -244,12 +246,7 @@ func downMessage(down bool) string {
 // status fragment, other callers get JSON.
 func (s *Server) adminSetDown(down bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		s.down.Store(down)
-		s.events.Add(eventlog.KindNode, downMessage(down))
-
-		if !down {
-			s.recoveries.Go(s.runRecovery)
-		}
+		s.setDown(down)
 		if r.Header.Get("HX-Request") != "" {
 			s.render(w, "status", s.statusViewFor(r))
 			return

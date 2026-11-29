@@ -1,5 +1,15 @@
+{{define "public-crash"}}
+<form class="public-crash" method="post" action="/crash" hx-post="/crash"
+      hx-target="#crash-result" hx-swap="textContent">
+  <label>Crash token <input type="password" name="token" autocomplete="off" required></label>
+  <button type="submit" class="danger">Crash this node</button>
+  <span id="crash-result" class="note" role="status"></span>
+</form>
+{{end}}
+
 {{define "index-page"}}
 {{template "status" .Status}}
+{{if .CrashEnabled}}{{template "public-crash"}}{{end}}
 
 <div class="columns{{if .Public}} readonly{{end}}">
   {{if not .Public}}<div class="column">

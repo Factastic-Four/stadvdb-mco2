@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"html/template"
-	"net"
 	"net/http"
 	"net/url"
 	"slices"
@@ -52,22 +51,37 @@ func (s *Server) publicRoutes() http.Handler {
 	mux.HandleFunc("GET /fragments/cluster", s.clusterFragment)
 	mux.HandleFunc("GET /fragments/cluster-log", s.clusterLogFragment)
 	mux.HandleFunc("GET /fragments/conflicts", s.conflictsFragment)
-	return s.simulatedCrash(mux)
+	readOnly := s.simulatedCrash(mux)
+	if s.cfg.PublicCrashToken == "" {
+		return readOnly
+	}
+	routes := http.NewServeMux()
+	routes.Handle("POST "+crashPath, s.newCrashGate(time.Now))
+	routes.Handle("/", readOnly)
+	return routes
 }
 
 func (s *Server) PublicHandler() http.Handler {
 	handler := s.redact(s.publicRoutes())
 	handler = limitConcurrency(publicConcurrency, handler)
 	handler = newRateLimiter(publicRate, publicBurst, time.Now).wrap(handler)
-	return publicOnly(handler)
+	return publicOnly(s.cfg.PublicCrashToken != "", handler)
 }
 
-func publicOnly(next http.Handler) http.Handler {
+func publicOnly(crashEnabled bool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Robots-Tag", "noindex")
-		if r.Method != http.MethodGet {
-			w.Header().Set("Allow", http.MethodGet)
+		allowed := http.MethodGet
+		if r.URL.Path == crashPath {
+			if !crashEnabled {
+				http.NotFound(w, r)
+				return
+			}
+			allowed = http.MethodPost
+		}
+		if r.Method != allowed {
+			w.Header().Set("Allow", allowed)
 			http.Error(w, "read-only view", http.StatusMethodNotAllowed)
 			return
 		}
@@ -138,11 +152,7 @@ func (limiter *rateLimiter) forgetIdle(now time.Time) {
 
 func (limiter *rateLimiter) wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		client, _, err := net.SplitHostPort(r.RemoteAddr)
-		if err != nil {
-			client = r.RemoteAddr
-		}
-		if !limiter.allow(client) {
+		if !limiter.allow(clientAddress(r)) {
 			w.Header().Set("Retry-After", "1")
 			http.Error(w, "too many requests", http.StatusTooManyRequests)
 			return

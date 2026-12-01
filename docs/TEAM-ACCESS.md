@@ -2,7 +2,7 @@
 
 Use this guide to open the full UI of the cloud cluster from your laptop.
 The full UI has the Cluster page, Run case, writes and Crash/Recover.
-The public links are read-only. You do not need this guide for those.
+The public links show the same full UI. You do not need this guide to use them.
 
 The **cluster owner** is the teammate who manages the three machines.
 
@@ -111,7 +111,7 @@ Opening the UI does not need these. Skip this part unless the owner asks you to 
 1. The owner sends you `central.env`, `frag2.env` and `frag3.env` in a private message.
 2. Put them in `deploy/cloud-env/`. Create the folder if it does not exist.
 
-These files hold the passwords, the cluster secret and the public crash token.
+These files hold the passwords and the cluster secret.
 
 Warning: git ignores these files and `hosts.json`. Never commit them, paste them in a chat with
 people outside the team, or send them outside the team.
@@ -122,10 +122,9 @@ people outside the team, or send them outside the team.
   test pass. `cloud reset` deletes all the data.
 - One person runs a test pass at a time. Say so in the team chat first.
 - Before you crash a node, check that nobody is testing. A crash makes their test fail.
-- A crash from the full UI stays until someone presses **Recover**. Recover the node when you finish.
-  (A crash from a public link recovers by itself.)
+- A crash stays until someone presses **Recover**. Recover the node when you finish.
 - Keep your laptop awake while the tunnel is open. Sleep kills it.
-- Do not share the crash token outside the team.
+- Anyone with a public link can change data and crash nodes. Share the links only as needed.
 
 ## If something fails
 

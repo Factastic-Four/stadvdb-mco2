@@ -24,19 +24,17 @@ import (
 )
 
 type Server struct {
-	ctx       context.Context
-	cfg       config.Config
-	db        *sql.DB
-	tmpl      *template.Template
-	down      atomic.Bool // simulated crash flag, toggled by /admin/down and /admin/up
-	downLock  sync.Mutex
-	downEpoch uint64
-	recvr     *replication.Receiver
-	events    *eventlog.Log
-	store     Store
-	lister    Lister
-	peers     Peers
-	cases     caseHost
+	ctx    context.Context
+	cfg    config.Config
+	db     *sql.DB
+	tmpl   *template.Template
+	down   atomic.Bool // simulated crash flag, toggled by /admin/down and /admin/up
+	recvr  *replication.Receiver
+	events *eventlog.Log
+	store  Store
+	lister Lister
+	peers  Peers
+	cases  caseHost
 	// recoveries tracks the recovery runs started by /admin/up.
 	recoveries sync.WaitGroup
 }
@@ -184,8 +182,8 @@ func (s *Server) status(ctx context.Context) status.Status {
 }
 
 func (s *Server) index(w http.ResponseWriter, r *http.Request) {
-	page := s.basePage("index", r)
-	page["Status"] = s.statusViewFor(r)
+	page := s.basePage("index", presentRequested(r))
+	page["Status"] = s.status(r.Context())
 	page["Isolation"] = s.isolationChoices()
 	page["CaseGroups"] = caseGroups()
 	page["TripsURL"] = tripsURL("", 0)
@@ -227,7 +225,7 @@ func (s *Server) internalFlush(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) statusFragment(w http.ResponseWriter, r *http.Request) {
-	s.render(w, "status", s.statusViewFor(r))
+	s.render(w, "status", s.status(r.Context()))
 }
 
 func (s *Server) logFragment(w http.ResponseWriter, r *http.Request) {
@@ -246,9 +244,14 @@ func downMessage(down bool) string {
 // status fragment, other callers get JSON.
 func (s *Server) adminSetDown(down bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		s.setDown(down)
+		s.down.Store(down)
+		s.events.Add(eventlog.KindNode, downMessage(down))
+
+		if !down {
+			s.recoveries.Go(s.runRecovery)
+		}
 		if r.Header.Get("HX-Request") != "" {
-			s.render(w, "status", s.statusViewFor(r))
+			s.render(w, "status", s.status(r.Context()))
 			return
 		}
 

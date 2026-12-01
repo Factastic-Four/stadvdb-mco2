@@ -5,8 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MCO2 node: {{.NodeID}}</title>
   <script src="/static/htmx.min.js"></script>
-  {{if not .Public}}<script src="/static/trip-forms.js"></script>{{end}}
-  {{if .CrashEnabled}}<script src="/static/public-crash.js"></script>{{end}}
+  <script src="/static/trip-forms.js"></script>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body{{if .HeadersJSON}} hx-headers="{{.HeadersJSON}}"{{end}}>
@@ -18,7 +17,6 @@
     </nav>
     <a class="toggle" href="{{.ToggleURL}}">{{.ToggleLabel}}</a>
   </header>
-  {{if .Public}}<p class="banner">Read-only view. Live data from the running cluster.</p>{{end}}
   {{if eq .Page "cluster"}}{{template "cluster-page" .}}{{else}}{{template "index-page" .}}{{end}}
 </body>
 </html>{{end}}

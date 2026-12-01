@@ -19,9 +19,6 @@ const (
 	envPeerFrag3URL       = "PEER_FRAG3_URL"
 	envListenAddr         = "LISTEN_ADDR"
 	envDefaultIsolation   = "DEFAULT_ISOLATION"
-	envPublicAddr         = "PUBLIC_ADDR"
-	envPublicCrashToken   = "PUBLIC_CRASH_TOKEN"
-	envPublicCrashSeconds = "PUBLIC_CRASH_SECONDS"
 	envClusterSecret      = "CLUSTER_SECRET"
 	envPeerTimeoutMS      = "PEER_TIMEOUT_MS"
 	envLockWaitSeconds    = "LOCK_WAIT_SECONDS"
@@ -43,25 +40,19 @@ func fromLookup(lookup func(name string) string) (Config, error) {
 		PeerFrag2URL:     lookup(envPeerFrag2URL),
 		PeerFrag3URL:     lookup(envPeerFrag3URL),
 		ListenAddr:       lookup(envListenAddr),
-		PublicAddr:       lookup(envPublicAddr),
-		PublicCrashToken: lookup(envPublicCrashToken),
 		DefaultIsolation: lookup(envDefaultIsolation),
 		ClusterSecret:    lookup(envClusterSecret),
 	}
 
-	var peerTimeoutErr, lockWaitErr, requestTimeoutErr, crashForErr error
+	var peerTimeoutErr, lockWaitErr, requestTimeoutErr error
 	cfg.PeerTimeout, peerTimeoutErr = ParsePeerTimeout(lookup(envPeerTimeoutMS))
 	cfg.LockWait, lockWaitErr = ParseSeconds(
 		envLockWaitSeconds, lookup(envLockWaitSeconds), DefaultLockWaitSeconds)
 	cfg.RequestTimeout, requestTimeoutErr = ParseSeconds(
 		envRequestTimeoutSecs, lookup(envRequestTimeoutSecs), DefaultRequestTimeoutSecs)
 
-	cfg.PublicCrashFor, crashForErr = ParseSeconds(
-		envPublicCrashSeconds, lookup(envPublicCrashSeconds), DefaultPublicCrashSeconds)
-
 	cfg.applyDefaults()
-	return cfg, errors.Join(
-		peerTimeoutErr, lockWaitErr, requestTimeoutErr, crashForErr, cfg.validate())
+	return cfg, errors.Join(peerTimeoutErr, lockWaitErr, requestTimeoutErr, cfg.validate())
 }
 
 func (cfg *Config) applyDefaults() {

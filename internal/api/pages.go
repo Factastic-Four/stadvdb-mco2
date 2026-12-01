@@ -104,7 +104,6 @@ type tripsView struct {
 	Search    string
 	Offset    int
 	Available bool
-	Public    bool
 }
 
 type clusterNode struct {
@@ -115,7 +114,6 @@ type clusterNode struct {
 }
 
 type clusterView struct {
-	Public bool
 	Down   bool
 	Notice string
 	Nodes  []clusterNode
@@ -219,11 +217,7 @@ func presentRequested(r *http.Request) bool {
 	return r.URL.Query().Get("present") == "1"
 }
 
-func (s *Server) basePage(page string, r *http.Request) map[string]any {
-	present, public, headers := presentRequested(r), isPublic(r), ""
-	if !public {
-		headers = s.headersJSON()
-	}
+func (s *Server) basePage(page string, present bool) map[string]any {
 	path, query, toggleQuery, label := "/", "", "?present=1", "Presenter mode"
 	if page == "cluster" {
 		path = "/cluster"
@@ -232,10 +226,8 @@ func (s *Server) basePage(page string, r *http.Request) map[string]any {
 		query, toggleQuery, label = "?present=1", "", "Normal size"
 	}
 	return map[string]any{
-		"Page": page, "NodeID": s.cfg.NodeID, "Role": s.cfg.Role,
-		"HeadersJSON": headers, "Public": public,
-		"CrashEnabled": public && s.cfg.PublicCrashToken != "",
-		"Present":      present, "NavQuery": query,
+		"Page": page, "NodeID": s.cfg.NodeID, "Role": s.cfg.Role, "HeadersJSON": s.headersJSON(),
+		"Present": present, "NavQuery": query,
 		"ToggleURL": path + toggleQuery, "ToggleLabel": label,
 	}
 }
@@ -243,7 +235,7 @@ func (s *Server) basePage(page string, r *http.Request) map[string]any {
 func (s *Server) tripsFragment(w http.ResponseWriter, r *http.Request) {
 	search := strings.TrimSpace(r.URL.Query().Get("search"))
 	offset, err := parseOffset(r.URL.Query().Get("offset"))
-	view := tripsView{Search: search, Offset: offset, Available: true, Public: isPublic(r)}
+	view := tripsView{Search: search, Offset: offset, Available: true}
 	switch {
 	case s.Down():
 		view.Available = false

@@ -32,7 +32,7 @@
         <dt>Pending outbox</dt>
         <dd>{{if .Status.CountKnown}}{{.Status.PendingOutbox}}{{else}}unavailable{{end}}</dd>
       </dl>
-      {{if $.Public}}{{else if .Status.Up}}
+      {{if .Status.Up}}
         <button class="danger" hx-post="/admin/cluster/{{.Role}}/down"
                 hx-target="#cluster-view" hx-swap="innerHTML">Crash {{.Role}}</button>
       {{else}}
@@ -86,7 +86,7 @@
     <td>{{.Message}}</td>
   </tr>
   {{else}}<tr><td colspan="4" class="empty">
-    no events yet on any node
+    no events yet on any node: crash one from the cards above and watch this fill up
   </td></tr>
   {{end}}</tbody>
 </table>

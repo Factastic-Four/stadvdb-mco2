@@ -48,3 +48,6 @@ deploy/cloud-env/
 
 # real cloud host list (copy hosts.example.json)
 deploy/cloud/hosts.json
+
+# notebook checkpoints
+.ipynb_checkpoints/

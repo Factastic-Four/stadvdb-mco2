@@ -172,5 +172,4 @@ the laptop pass did not run them. The other cases come from the laptop pass (cod
 - The pickup month, not the ID, decides which node owns a row.
 
 ## Open decisions summary
-1. Limitations text (finalize at the end)
-2. Fragmentation wording to confirm with sir lief
+1. Fragmentation wording to confirm with sir lief

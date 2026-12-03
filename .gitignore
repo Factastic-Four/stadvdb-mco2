@@ -50,4 +50,4 @@ deploy/cloud-env/
 deploy/cloud/hosts.json
 
 # notebook checkpoints
-.ipynb_checkpoints/
+.ipynb_checkpoints/build/

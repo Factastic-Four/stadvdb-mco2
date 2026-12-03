@@ -25,6 +25,8 @@ from reportlab.platypus import (
 ROOT = Path(__file__).resolve().parent.parent
 PLAN = ROOT / "docs" / "TEST-PLAN.md"
 FINAL = ROOT / "results" / "final"
+LOAD_SOURCE = ROOT / "cmd" / "testrunner" / "cases_load.go"
+FARE_STEP = re.search(r"\bloadFareStep\s*=\s*([\d.]+)", LOAD_SOURCE.read_text()).group(1)
 COURSE = "STADVDB MCO2: Distributed Database and Transaction Management"
 RUNS = (1, 2, 3)
 EXPECTED_COUNTS = {"cloud": 16, "laptop": 21}
@@ -75,8 +77,8 @@ FRAGMENT_OUTAGE = [
 def load_steps(lock):
     return [
         "Insert six hot trips (months 1, 3, 5, 7, 9 and 11); wait for replication.",
-        f"Run 12 clients spread over the 3 nodes for 20 s, alternating reads and fare_delta = 1 "
-        f"writes with lock={lock}.",
+        "Run 12 clients spread over the 3 nodes for 20 s, alternating reads and "
+        f"fare_delta = {FARE_STEP} writes with lock={lock}.",
         "Count the PENDING rows when the load stops, then wait up to 120 s for them to drain.",
         "Check that the copies of the hot trips match and record the lost updates.",
     ]
@@ -93,14 +95,14 @@ def ablation_steps(first, second):
     ]
 
 
-def single_source(text, where):
+def single_source(text, where=None):
     return (text, where)
 
 
 CASES = {
     "C1": {
         "purpose": single_source(
-            "Concurrency case: concurrent reads.", "cmd/testrunner/main.go (case name only)"
+            "Several readers read the same trip at the same time. No reader may block another."
         ),
         "steps": [
             FRESH + " Do this before each of the next three steps.",
@@ -162,16 +164,16 @@ CASES = {
     },
     "V1": {
         "purpose": single_source(
-            "Mixed load: 12 clients, 20 s, 6 hot trips, half reads, half fare_delta writes.",
-            "docs/TEST-PLAN.md section heading, cmd/testrunner/cases_load.go",
+            "Many clients read and update the same few trips with the row lock on; the copies "
+            "must still match afterwards, and any lost update is recorded."
         ),
         "steps": load_steps("true"),
         "source": "cmd/testrunner/cases_load.go",
     },
     "V1L": {
         "purpose": single_source(
-            "Mixed load with no row lock. Without the row lock, lost updates are expected.",
-            "cmd/testrunner/cases_load.go",
+            "The same load runs with the row lock off, to record how many updates are lost while "
+            "the copies must still match afterwards."
         ),
         "steps": load_steps("false"),
         "source": "cmd/testrunner/cases_load.go",
@@ -466,7 +468,7 @@ def entry(case):
             para(f"Case {case['id']}: {case['name']}", HEADING),
             labelled("Label", f"{case['env']}, commit {COMMITS[case['env']]}"),
             labelled("Isolation level", case["level"]),
-            labelled("Purpose", f"{purpose} [{where}]"),
+            labelled("Purpose", f"{purpose} [{where}]" if where else purpose),
             para(f"Steps [{info['source']}]:"),
             *steps,
             labelled("Expected result", case["expected"]),
@@ -544,14 +546,15 @@ def check(path, cases):
 def main():
     parser = argparse.ArgumentParser(description="Build the MCO2 test script PDF.")
     parser.add_argument("--group", default="N", help="group number used in the file name")
-    parser.add_argument("--team", help="team name on the front page (default: Group <group>)")
+    parser.add_argument("--team", help="team name shown after the group number on the front page")
     parser.add_argument("--date", default=datetime.date.today().isoformat())
     args = parser.parse_args()
     if not re.fullmatch(r"\w+", args.group):
         parser.error("--group must be letters or digits")
     path = ROOT / "build" / f"STADVDB-MCO2-Group{args.group}-Test.pdf"
     cases = merged_cases()
-    build(path, cases, args.team or f"Group {args.group}", args.date)
+    team = f"Group {args.group}" + (f" ({args.team})" if args.team else "")
+    build(path, cases, team, args.date)
     print(f"wrote {path.relative_to(ROOT)} ({len(PdfReader(path).pages)} pages)")
     sys.exit(0 if check(path, cases) else 1)
 

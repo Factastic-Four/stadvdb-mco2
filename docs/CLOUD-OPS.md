@@ -99,13 +99,16 @@ Git ignores `hosts.json` and `deploy/cloud-env/`.
 | `go run ./cmd/dev cloud tunnel` | opens the web pages on your laptop |
 | `go run ./cmd/dev cloud logs ROLE` | follows the node log of `central`, `frag2` or `frag3` |
 | `go run ./cmd/dev cloud redeploy` | pull, up, check |
-| `go run ./cmd/dev cloud reset` | **deletes all data**, then up and load. Asks for `yes` |
+| `go run ./cmd/dev cloud reset` | **DANGEROUS: deletes all data**, then starts and loads. Asks for `yes` |
 
 - The three VMs run at the same time. Each output line starts with the VM name.
 - If one VM fails, the others finish that step. Then the command stops with an error.
-- Every command is safe to run again. `reset` deletes the data each time.
-- `up` and `redeploy` deploy what is pushed to GitHub, not what is on your laptop.
-- `load` needs `data/sample.csv` on each VM. Run `up` before the first `load`.
+- Every command except `reset` is safe to run again. `reset` deletes all data.
+- `up` and `redeploy` pull first: `git pull --ff-only` in `~/stadvdb-mco2` on each VM. They do
+  not send your laptop's code. Push first. If a pull fails on any VM, nothing is started.
+- `reset` does not pull. It builds the code already on each VM.
+- `load` needs `data/sample.csv` on each VM (`gunzip -k data/sample.csv.gz`). Run `up` before
+  the first `load`.
 - Stop `logs` and `tunnel` with Ctrl+C.
 
 ## 5. Web pages
@@ -124,7 +127,25 @@ While the tunnel is open, tools that use `localhost:8081` to `8083` reach the **
 
 The F5 to F9 cases do not work on the cloud. They need direct access to all three databases.
 
-## 6. Be careful
+## 6. Public access
+
+Each node also publishes port 80 (`80:8080` in `deploy/docker-compose.node.yml`). The public
+links go there and show the **full UI**: writes, Run case and Crash/Recover.
+
+| Variable | State |
+| :------- | :---- |
+| `NODE_PORT` | host port for the node, default 8080 |
+| `PUBLIC_ADDR`, `PUBLIC_CRASH_TOKEN`, `PUBLIC_CRASH_SECONDS` | removed in `305110a`, not read |
+
+There is no read-only view and no switch that turns the public crash off.
+
+**Before any test pass:**
+
+1. Make sure nobody uses the public links. Anyone with a link can crash a node or change data.
+2. Tell the team that a test pass is starting. Nobody presses Crash or Recover.
+3. Run `cloud status`. All three must show `"up":true`.
+
+## 7. Be careful
 
 - Tell the team before `up`, `redeploy`, `reset` or `push-env`. Others may be testing.
 - Use the team's env files. Do not make new passwords. A database keeps the password it was

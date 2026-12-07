@@ -127,6 +127,25 @@ On the Cluster page each node card has a **Crash** or **Recover** button. A cras
 After each failure case run `go run ./cmd/dev demo` again. It must end with "Demo ready" and
 `frag2 + frag3 = central`.
 
+### Real crash on the cloud
+
+The Crash button only sets a flag. These commands run a real `docker stop` and `docker start` on
+the node container of `frag2` or `frag3`. Central is refused, because the Cluster page lives there.
+Tell the team first. Add `--dry-run` to print the commands and change nothing.
+
+```bash
+go run ./cmd/dev cloud stop-node frag2    # stop, show the restart policy and the other two nodes
+go run ./cmd/dev cloud start-node frag2   # start, print the drain time and compare row counts
+go run ./cmd/dev cloud real-demo frag2    # stop, one update on central, wait for Enter, start
+```
+
+- `real-demo` changes `fare_amount` (+1) of trip 5 at READ COMMITTED. Choose another trip with
+  `--trip ID`. `frag2` needs `pickup_month` 1 to 6, `frag3` needs 7 to 12, so `frag3` always needs
+  `--trip`.
+- A stopped node stays stopped until you start it. If `real-demo` is interrupted, run
+  `start-node`.
+- `start-node` and `real-demo` open their own SSH tunnel on ports 18081 to 18083.
+
 ## 5. Between runs
 
 - Different trip ids give clean `version` numbers. Use a fresh trip for each case.

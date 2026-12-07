@@ -15,7 +15,8 @@ import (
 
 const (
 	cloudUsage = "usage: go run ./cmd/dev cloud " +
-		"status|push-env|pull|up|load|check|tunnel|logs ROLE|redeploy|reset"
+		"status|push-env|pull|up|load|check|tunnel|logs ROLE|redeploy|reset|" +
+		"stop-node ROLE|start-node ROLE|real-demo ROLE"
 	remoteRepo   = "stadvdb-mco2"
 	remoteEnvDir = "deploy/cloud-env"
 	tunnelPort   = 8081
@@ -62,10 +63,14 @@ func scpArgs(host cloudHost) []string {
 }
 
 func tunnelArgs(hosts []cloudHost) []string {
+	return tunnelArgsFrom(hosts, tunnelPort)
+}
+
+func tunnelArgsFrom(hosts []cloudHost, firstPort int) []string {
 	args := []string{"-N", "-T", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=30"}
 	for index, host := range hosts {
 		args = append(args, "-L",
-			fmt.Sprintf("127.0.0.1:%d:%s:%d", tunnelPort+index, host.Address, nodePort))
+			fmt.Sprintf("127.0.0.1:%d:%s:%d", firstPort+index, host.Address, nodePort))
 	}
 	return append(args, hosts[0].Alias)
 }
@@ -254,6 +259,9 @@ func (cloud cloudRunner) commands() map[string]func() error {
 func (cloud cloudRunner) run(args []string) error {
 	if len(args) == 2 && args[0] == "logs" {
 		return cloud.logs(args[1])
+	}
+	if len(args) > 0 && slices.Contains(nodeCommands, args[0]) {
+		return cloud.nodeCommand(args)
 	}
 	if len(args) == 1 {
 		if command, found := cloud.commands()[args[0]]; found {

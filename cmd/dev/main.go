@@ -23,7 +23,7 @@ const (
 	usage       = "usage: go run ./cmd/dev setup|nuke|stats|demo|verify|cloudcheck [ENV_FILE]|cloud COMMAND"
 )
 
-var maxExtraArguments = map[string]int{"cloudcheck": 1, "cloud": 2}
+var maxExtraArguments = map[string]int{"cloudcheck": 1, "cloud": 5}
 
 const skipLoadSampleFormat = "  skip Load sample: %s not found " +
 	"(see data/README.md, then run `go run ./cmd/loadsample`)\n"

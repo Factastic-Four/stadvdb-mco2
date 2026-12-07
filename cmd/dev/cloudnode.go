@@ -34,7 +34,7 @@ const (
 	defaultDemoTrip = 5
 
 	nodeUsage = "usage: go run ./cmd/dev cloud stop-node|start-node|real-demo " +
-		"frag2|frag3 [--dry-run] [--trip ID (real-demo only)]"
+		"frag2|frag3|central [--dry-run] [--allow-central] [--trip ID (real-demo only)]"
 )
 
 var nodeCommands = []string{"stop-node", "start-node", "real-demo"}
@@ -51,6 +51,7 @@ func (cloud cloudRunner) nodeCommand(args []string) error {
 	flags := flag.NewFlagSet(name, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	dryRun := flags.Bool("dry-run", false, "print the commands and change nothing")
+	allowCentral := flags.Bool("allow-central", false, "allow ROLE central")
 	trip := int64(defaultDemoTrip)
 	if name == "real-demo" {
 		flags.Int64Var(&trip, "trip", trip, "trip to update")
@@ -69,7 +70,7 @@ func (cloud cloudRunner) nodeCommand(args []string) error {
 	if len(roles) != 1 {
 		return errors.New(nodeUsage)
 	}
-	target, err := cloud.fragmentHost(roles[0])
+	target, err := cloud.nodeHost(roles[0], *allowCentral)
 	if err != nil {
 		return err
 	}
@@ -87,14 +88,14 @@ func (cloud cloudRunner) nodeCommand(args []string) error {
 	return action.withTunnel(func() error { return action.realDemo(trip) })
 }
 
-func (cloud cloudRunner) fragmentHost(role string) (cloudHost, error) {
-	if role == config.RoleCentral {
-		return cloudHost{}, errors.New(
-			"refusing to stop or start central: the cluster page lives on central")
+func (cloud cloudRunner) nodeHost(role string, allowCentral bool) (cloudHost, error) {
+	if role == config.RoleCentral && !allowCentral {
+		return cloudHost{}, errors.New("refusing to stop or start central: " +
+			"the cluster page lives on central (add --allow-central to do it anyway)")
 	}
 	index := slices.IndexFunc(cloud.hosts, func(host cloudHost) bool { return host.Role == role })
 	if index < 0 {
-		return cloudHost{}, fmt.Errorf("unknown role %q (want frag2 or frag3)", role)
+		return cloudHost{}, fmt.Errorf("unknown role %q (want frag2, frag3 or central)", role)
 	}
 	return cloud.hosts[index], nil
 }
@@ -129,6 +130,15 @@ func (action nodeAction) stop() error {
 	return action.parallel("status", others, action.remote(statusCommand))
 }
 
+// apiIndex is the node that stays up and takes the update: central, or frag2 if central stops.
+// cloud.hosts is ordered by role, so central is 0 and frag2 is 1.
+func (action nodeAction) apiIndex() int {
+	if action.target.Role == config.RoleCentral {
+		return 1
+	}
+	return 0
+}
+
 // withTunnel gives the step HTTP access to all three nodes through central's VM.
 // One SSH login per request would be too slow to poll every 500 ms.
 func (action *nodeAction) withTunnel(step func() error) error {
@@ -156,7 +166,7 @@ func (action *nodeAction) withTunnel(step func() error) error {
 			return true, nil
 		default:
 		}
-		_, err := fetchStatus(action.urls[0])
+		_, err := fetchStatus(action.urls[action.apiIndex()])
 		return err == nil, err
 	}, drainPollEvery, tunnelWait)
 	if err != nil || len(closed) > 0 {
@@ -256,33 +266,44 @@ func tripCall(baseURL string, trip int64, action, body string) (api.TripJSON, er
 
 func (action *nodeAction) realDemo(trip int64) error {
 	role := action.target.Role
-	// cloud.hosts is ordered by role, so central is first.
-	central := action.urls[0]
-	restart := "go run ./cmd/dev cloud start-node " + role
+	central := role == config.RoleCentral
+	index := action.apiIndex()
+	writer, url := action.hosts[index].Role, action.urls[index]
+	owner, restart := role, "go run ./cmd/dev cloud start-node "+role
+	if central {
+		owner, restart = fragment.Frag2, restart+" --allow-central"
+	}
 	if action.dryRun {
-		fmt.Fprintf(action.out, "POST central /api/trips/%d/read (check the owner and version)\n", trip)
+		fmt.Fprintf(action.out, "POST %s /api/trips/%d/read (check the owner and version)\n",
+			writer, trip)
 		if err := action.stop(); err != nil {
 			return err
 		}
-		fmt.Fprintf(action.out, "POST central /api/trips/%d/update?isolation=RC&hold_ms=0 "+
-			"{\"fare_amount\": old + 1}\nGET central /api/status\nwait for Enter\n", trip)
+		if central {
+			fmt.Fprintf(action.out, "GET %s /api/status (pending_outbox before)\n", writer)
+		}
+		fmt.Fprintf(action.out, "POST %s /api/trips/%d/update?isolation=RC&hold_ms=0 "+
+			"{\"fare_amount\": old + 1}\nGET %s /api/status\nwait for Enter\n", writer, trip, writer)
 		return action.start()
 	}
 	// Check the trip first, so a wrong id stops nothing.
-	before, err := tripCall(central, trip, "read", "{}")
+	before, err := tripCall(url, trip, "read", "{}")
 	if err != nil {
 		return err
 	}
-	months := fragment.MonthsOf(role)
+	months := fragment.MonthsOf(owner)
 	if !slices.Contains(months, before.PickupMonth) {
 		return fmt.Errorf("trip %d has pickup_month %d, but %s owns months %d to %d: use --trip",
-			trip, before.PickupMonth, role, months[0], months[len(months)-1])
+			trip, before.PickupMonth, owner, months[0], months[len(months)-1])
 	}
 	fmt.Fprintf(action.out, "trip %d before: version %d, fare_amount %.2f\n",
 		trip, before.Version, before.FareAmount)
 	err = action.stop()
+	if err == nil && central {
+		err = action.printOutbox(" before the update")
+	}
 	if err == nil {
-		err = action.updateWhileDown(central, before)
+		err = action.updateWhileDown(before)
 	}
 	if err != nil {
 		return fmt.Errorf("%w\n%s may still be stopped, start it with: %s", err, role, restart)
@@ -290,33 +311,52 @@ func (action *nodeAction) realDemo(trip int64) error {
 	if err := action.start(); err != nil {
 		return err
 	}
-	for _, index := range []int{0, slices.Index(action.hosts, action.target)} {
-		after, err := tripCall(action.urls[index], trip, "read", "{}")
+	readers := []int{index, slices.Index(action.hosts, action.target)}
+	if central {
+		readers = []int{index}
+	}
+	for _, reader := range readers {
+		after, err := tripCall(action.urls[reader], trip, "read", "{}")
 		if err != nil {
 			return err
 		}
 		fmt.Fprintf(action.out, "trip %d on %s: version %d, fare_amount %.2f\n",
-			trip, action.hosts[index].Role, after.Version, after.FareAmount)
+			trip, action.hosts[reader].Role, after.Version, after.FareAmount)
 	}
 	return nil
 }
 
-func (action *nodeAction) updateWhileDown(central string, before api.TripJSON) error {
-	fare := math.Round((before.FareAmount+1)*100) / 100
-	after, err := tripCall(central, before.TripID, "update", fmt.Sprintf(`{"fare_amount": %g}`, fare))
-	if err != nil {
-		return err
-	}
-	fmt.Fprintf(action.out, "== update on central\ntrip %d version %d -> %d, fare_amount %.2f\n",
-		before.TripID, before.Version, after.Version, after.FareAmount)
-	result, err := fetchStatus(central)
+func (action *nodeAction) printOutbox(when string) error {
+	index := action.apiIndex()
+	writer := action.hosts[index].Role
+	result, err := fetchStatus(action.urls[index])
 	if err != nil {
 		return err
 	}
 	if !result.CountKnown() {
-		return fmt.Errorf("central cannot report its outbox: %s", result.Error)
+		return fmt.Errorf("%s cannot report its outbox: %s", writer, result.Error)
 	}
-	fmt.Fprintf(action.out, "central pending_outbox: %d\n", result.PendingOutbox)
+	fmt.Fprintf(action.out, "%s pending_outbox%s: %d\n", writer, when, result.PendingOutbox)
+	return nil
+}
+
+func (action *nodeAction) updateWhileDown(before api.TripJSON) error {
+	index := action.apiIndex()
+	fare := math.Round((before.FareAmount+1)*100) / 100
+	after, err := tripCall(action.urls[index], before.TripID, "update",
+		fmt.Sprintf(`{"fare_amount": %g}`, fare))
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(action.out, "== update on %s\ntrip %d version %d -> %d, fare_amount %.2f\n",
+		action.hosts[index].Role, before.TripID, before.Version, after.Version, after.FareAmount)
+	when := ""
+	if action.target.Role == config.RoleCentral {
+		when = " after the update"
+	}
+	if err := action.printOutbox(when); err != nil {
+		return err
+	}
 	fmt.Fprintf(action.out, "Press Enter to start %s again. ", action.target.Role)
 	if _, err := bufio.NewReader(action.in).ReadString('\n'); err != nil {
 		return fmt.Errorf("no Enter received: %w", err)

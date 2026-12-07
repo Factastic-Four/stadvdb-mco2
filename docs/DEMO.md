@@ -130,20 +130,24 @@ After each failure case run `go run ./cmd/dev demo` again. It must end with "Dem
 ### Real crash on the cloud
 
 The Crash button only sets a flag. These commands run a real `docker stop` and `docker start` on
-the node container of `frag2` or `frag3`. Central is refused, because the Cluster page lives there.
+the node container of `frag2` or `frag3`. Central is refused, because the Cluster page lives there,
+unless you add `--allow-central`.
 Tell the team first. Add `--dry-run` to print the commands and change nothing.
 
 ```bash
 go run ./cmd/dev cloud stop-node frag2    # stop, show the restart policy and the other two nodes
 go run ./cmd/dev cloud start-node frag2   # start, print the drain time and compare row counts
 go run ./cmd/dev cloud real-demo frag2    # stop, one update on central, wait for Enter, start
+go run ./cmd/dev cloud real-demo central --allow-central    # same, but the update is on frag2
 ```
 
 - `real-demo` changes `fare_amount` (+1) of trip 5 at READ COMMITTED. Choose another trip with
   `--trip ID`. `frag2` needs `pickup_month` 1 to 6, `frag3` needs 7 to 12, so `frag3` always needs
   `--trip`.
+- With `central`, the trip must be owned by `frag2`. The command prints the pending outbox of
+  `frag2` before and after the update. The Cluster page is down until central starts again.
 - A stopped node stays stopped until you start it. If `real-demo` is interrupted, run
-  `start-node`.
+  `start-node` (for central: `start-node central --allow-central`).
 - `start-node` and `real-demo` open their own SSH tunnel on ports 18081 to 18083.
 
 ## 5. Between runs

@@ -17,6 +17,8 @@ const (
 	KindError    = "ERROR"
 )
 
+var Manila = time.FixedZone("PHT", 8*60*60)
+
 type Event struct {
 	Time    time.Time
 	Node    string

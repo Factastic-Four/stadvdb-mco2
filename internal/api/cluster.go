@@ -250,7 +250,7 @@ func toConflictView(row db.ConflictRow) conflictRowView {
 		Winner:    row.WinnerNode,
 		Local:     shortPayload(row.LocalPayload),
 		Incoming:  shortPayload(row.IncomingPayload),
-		CreatedAt: row.CreatedAt.Format(updatedLayout),
+		CreatedAt: row.CreatedAt.In(eventlog.Manila).Format(updatedLayout),
 	}
 }
 

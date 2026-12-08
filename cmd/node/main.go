@@ -25,6 +25,7 @@ import (
 const eventLogSize = 500
 
 func main() {
+	time.Local = eventlog.Manila
 	cfg, err := config.FromEnv()
 	if err != nil {
 		log.Fatal(err)

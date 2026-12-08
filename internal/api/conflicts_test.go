@@ -43,7 +43,7 @@ func TestConflictsFragmentOnCentralShowsTheRows(t *testing.T) {
 	s := newPagesAPI(t, config.Config{}, lister, nil)
 	assertFragment(t, s, "1000000012", "<td>2</td>", "<td>frag2</td>", "<td>central</td>",
 		"fare 21.50, taxi 1, location 100, deleted", "fare 33.25, taxi 2, location 7",
-		"07-04 10:30:05")
+		"07-04 18:30:05")
 	if lister.gotLimit != conflictLimit {
 		t.Errorf("asked for %d rows, want %d", lister.gotLimit, conflictLimit)
 	}

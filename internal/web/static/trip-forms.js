@@ -80,7 +80,7 @@
     event.preventDefault();
     var select = document.getElementById("isolation");
     if (select) {
-      select.focus();
+      (select.tomselect || select).focus();
     }
     if (event.detail.target) {
       event.detail.target.textContent = "Choose an isolation level first.";

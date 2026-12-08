@@ -1,12 +1,13 @@
 {{define "status"}}
-<div id="status" class="strip" hx-get="/fragments/status" hx-trigger="every 2s" hx-swap="outerHTML">
+<div id="status" class="d-flex flex-wrap align-items-center gap-4"
+    hx-get="/fragments/status" hx-trigger="every 2s" hx-swap="outerHTML">
   <div class="stat"><span class="label">Node</span>
-    {{if .Up}}<span class="value up">UP</span>
-    {{else}}<span class="value down">DOWN</span>{{end}}
+    {{if .Up}}<span class="badge text-bg-success fs-6">UP</span>
+    {{else}}<span class="badge text-bg-danger fs-6">DOWN</span>{{end}}
   </div>
   <div class="stat"><span class="label">Database</span>
     <span class="value">
-      {{if .DBOK}}ok{{else if .Up}}<span class="down">error: {{.Error}}</span>
+      {{if .DBOK}}ok{{else if .Up}}<span class="text-danger">error: {{.Error}}</span>
       {{else}}not checked{{end}}
     </span>
   </div>
@@ -16,12 +17,12 @@
   <div class="stat"><span class="label">Pending outbox</span>
     <span class="value">{{if .CountKnown}}{{.PendingOutbox}}{{else}}unavailable{{end}}</span>
   </div>
-  <div class="stat action">
+  <div>
     {{if .Up}}
-      <button class="danger" hx-post="/admin/down" hx-target="#status"
+      <button class="btn btn-sm btn-danger" hx-post="/admin/down" hx-target="#status"
               hx-swap="outerHTML">Crash</button>
     {{else}}
-      <button class="go" hx-post="/admin/up" hx-target="#status"
+      <button class="btn btn-sm btn-success" hx-post="/admin/up" hx-target="#status"
               hx-swap="outerHTML">Recover</button>
     {{end}}
   </div>

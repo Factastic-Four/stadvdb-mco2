@@ -1,11 +1,9 @@
 {{define "trip-tools"}}
 <div hx-ext="trip-forms" hx-target="#result" hx-swap="textContent" hx-include="#settings">
-  <h2>Trip tools</h2>
-
-  <fieldset id="settings" class="settings">
-    <legend>Transaction settings</legend>
-    <label>Isolation level
-      <select id="isolation" name="isolation" required>
+  <fieldset id="settings" class="settings row g-2 border rounded p-2 m-0 mb-2">
+    <legend class="float-none w-auto px-2 m-0 fs-6">Transaction settings</legend>
+    <label class="col-7 form-label">Isolation level
+      <select class="form-select" id="isolation" name="isolation" required>
         {{if not .Isolation.Selected}}
         <option value="" selected disabled>choose a level</option>{{end}}
         {{$selected := .Isolation.Selected}}
@@ -13,7 +11,7 @@
         <option value="{{.}}"{{if eq . $selected}} selected{{end}}>{{.}}</option>{{end}}
       </select>
     </label>
-    <label>Hold before commit
+    <label class="col-5 form-label">Hold before commit
       <select name="hold_ms" required>
         <option value="0" selected>0 (no hold)</option>
         <option value="500">0.5 s</option>
@@ -26,72 +24,93 @@
     </label>
   </fieldset>
 
-  <form class="tool" id="lookup-form">
+  <form class="card card-body tool-lookup" id="lookup-form" novalidate>
+    <div class="row g-2 align-items-end">
     <h3>Look up or delete</h3>
-    <label>trip_id <input type="number" name="trip_id" min="1" required></label>
-    <button type="submit" hx-post="/api/trips/{id}/read">Look up</button>
-    <button type="submit" class="danger" hx-post="/api/trips/{id}/delete"
-            hx-confirm="Delete this trip?">Delete</button>
+    <label class="col form-label">trip_id <input class="form-control" type="number" name="trip_id"
+        min="1" required></label>
+    <div class="col-auto"><button type="submit" class="btn btn-sm btn-primary"
+            hx-post="/api/trips/{id}/read">Look up</button></div>
+    <div class="col-auto"><button type="submit" class="btn btn-sm btn-outline-danger"
+        hx-post="/api/trips/{id}/delete"
+            hx-confirm="Delete this trip?">Delete</button></div>
+    </div>
   </form>
 
-  <form class="tool" hx-post="/api/trips/{id}/update">
+  <form class="card card-body tool-edit" hx-post="/api/trips/{id}/update" novalidate>
+    <div class="row g-2 align-items-end">
     <h3>Edit one field</h3>
-    <label>trip_id <input type="number" name="trip_id" min="1" required></label>
-    <label>Field
-      <select name="field" required>
+    <label class="col-5 form-label">trip_id <input class="form-control" type="number" name="trip_id"
+        min="1" required></label>
+    <label class="col-7 form-label">Field
+      <select class="form-select" name="field" required>
         <option value="fare_amount">fare_amount</option>
         <option value="pu_location_id">pu_location_id</option>
         <option value="taxi_type">taxi_type</option>
       </select>
     </label>
-    <label>New value <input type="number" name="value" step="any" required></label>
-    <button type="submit">Update</button>
+    <label class="col form-label">New value <input class="form-control" type="number" name="value"
+        step="any" required></label>
+    <div class="col-auto"><button type="submit" class="btn btn-sm btn-primary">Update</button></div>
+    </div>
   </form>
 
-  <form class="tool" hx-post="/api/trips">
+  <form class="card card-body tool-insert" hx-post="/api/trips" novalidate>
+    <div class="row g-2 align-items-end">
     <h3>Insert</h3>
-    <label>taxi_type
-      <select name="taxi_type" required>
+    <label class="col-12 form-label">taxi_type
+      <select class="form-select" name="taxi_type" required>
         <option value="1">1 (yellow)</option>
         <option value="2">2 (green)</option>
       </select>
     </label>
-    <label>pickup_datetime
-      <input type="text" name="pickup_datetime" required placeholder="2025-03-01 10:20:30"
+    <label class="col-12 form-label">pickup_datetime
+      <input class="form-control" type="text" name="pickup_datetime" required
+          placeholder="2025-03-01 10:20:30"
              pattern="\d{4}-\d\d-\d\d \d\d:\d\d:\d\d">
     </label>
-    <label>pu_location_id <input type="number" name="pu_location_id" min="1" required></label>
-    <label>fare_amount <input type="number" name="fare_amount" min="0" step="0.01" required></label>
-    <button type="submit">Insert</button>
+    <label class="col-6 form-label">pu_location_id <input class="form-control" type="number"
+        name="pu_location_id" min="1" required></label>
+    <label class="col-6 form-label">fare_amount <input class="form-control" type="number"
+        name="fare_amount" min="0" step="0.01" required></label>
+    <div class="col-12 d-grid"><button type="submit"
+        class="btn btn-sm btn-primary">Insert</button></div>
+    </div>
   </form>
 
-  <h3>Result</h3>
-  <pre id="result" class="result">The answer of the last request appears here.</pre>
+  <div class="answer">
+    <h2>Result</h2>
+    <pre id="result" class="result">The answer of the last request appears here.</pre>
+  </div>
 </div>
 {{end}}
 
 {{define "run-cases"}}
-<div hx-ext="trip-forms" hx-target="#case-result" hx-swap="textContent">
+<div class="tool-cases" hx-ext="trip-forms" hx-target="#case-result" hx-swap="textContent">
   <h2>Run case</h2>
+  <pre id="case-result" class="result">The answer of the last case appears here.</pre>
   {{range .CaseGroups}}
-  <div class="case-row">
-    <span class="case-label">{{.Label}}{{if .Note}} <small>{{.Note}}</small>{{end}}</span>
-    {{range .IDs}}<button type="button" hx-post="/admin/run-case/{{.}}">{{.}}</button>{{end}}
+  <div class="row row-cols-4 g-1 mt-1">
+    <span class="col-12 label">{{.Label}}{{if .Note}} <small>{{.Note}}</small>{{end}}</span>
+    {{range .IDs}}<div class="col"><button type="button"
+      class="btn btn-sm btn-outline-secondary w-100"
+      hx-on:click="document.getElementById('view-run').checked = true"
+      hx-post="/admin/run-case/{{.}}">{{.}}</button></div>{{end}}
   </div>
   {{end}}
-  <pre id="case-result" class="result">The answer of the last case appears here.</pre>
 </div>
-<div id="case-run" hx-get="/fragments/case-run" hx-trigger="load, every 1s" hx-swap="innerHTML">loading…</div>
 {{end}}
 
 {{define "case-run"}}
-{{if .Problem}}<p class="note">{{.Problem}}</p>
-{{else if not .Run.ID}}<p class="note">No case has run yet.</p>
+{{if .Problem}}<p class="note alert alert-warning">{{.Problem}}</p>
+{{else if not .Run.ID}}<p class="empty">No case has run yet.</p>
 {{else}}
-<p><strong>{{.Run.ID}}: {{.Run.State}}</strong> (started {{.Run.Started.Format "15:04:05"}}){{if .Run.Detail}} {{.Run.Detail}}{{end}}</p>
-{{range .Problems}}<p class="note">{{.}}</p>{{end}}
-<div class="logbox">
-<table class="grid">
+<p><strong>
+    {{.Run.ID}}: {{.Run.State}}</strong> (started {{.Run.Started.Format "15:04:05"}})
+    {{- if .Run.Detail}} {{.Run.Detail}}{{end}}</p>
+{{range .Problems}}<p class="note alert alert-warning">{{.}}</p>{{end}}
+<div class="logbox panel">
+<table class="grid table table-sm table-hover">
   <thead><tr><th>Time</th><th>Node</th><th>Kind</th><th>Message</th></tr></thead>
   <tbody>
   {{range .Events}}<tr>

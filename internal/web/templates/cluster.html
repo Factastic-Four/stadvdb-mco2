@@ -1,59 +1,74 @@
 {{define "cluster-page"}}
+<main class="cluster-page">
 <h2>Cluster</h2>
 <div id="cluster-view" hx-get="/fragments/cluster" hx-trigger="load, every 2s"
      hx-swap="innerHTML">loading…</div>
 
-<h2>Conflicts</h2>
-<div hx-get="/fragments/conflicts" hx-trigger="load, every 2s"
-     hx-swap="innerHTML">loading…</div>
+<section class="panel log-panel">
+  <div class="panel-head"><h2>Cluster log</h2></div>
+  <div class="logbox fill" hx-get="/fragments/cluster-log" hx-trigger="load, every 2s"
+       hx-swap="innerHTML">loading…</div>
+</section>
 
-<h2>Cluster log</h2>
-<div class="logbox" hx-get="/fragments/cluster-log" hx-trigger="load, every 2s"
-     hx-swap="innerHTML">loading…</div>
+<section class="panel">
+  <div class="panel-head"><h2>Conflicts</h2></div>
+  <div class="conflicts" hx-get="/fragments/conflicts" hx-trigger="load, every 2s"
+       hx-swap="innerHTML">loading…</div>
+</section>
+</main>
 {{end}}
 
 {{define "cluster"}}
-{{if .Down}}<p class="note">This node is in simulated crash: the cluster view is unavailable.</p>
+{{if .Down}}<p
+    class="note alert alert-warning">
+  This node is in simulated crash: the cluster view is unavailable.
+</p>
 {{else}}
-{{if .Notice}}<p class="note">{{.Notice}}</p>{{end}}
-<div class="nodes">
-  {{range .Nodes}}<section class="node">
-    <h3>{{.Role}}</h3>
+{{if .Notice}}<p class="note alert alert-warning">{{.Notice}}</p>{{end}}
+<div class="row row-cols-1 row-cols-md-3 g-3">
+  {{range .Nodes}}<div class="col"><section class="card card-body h-100
+    {{if and .Reachable .Status.Up}}border-success{{else}}border-danger{{end}}">
+    <h3 class="h5 text-capitalize">{{.Role}}</h3>
     {{if not .Reachable}}
-      <p class="down">unreachable</p>
-      <p class="note">{{.Problem}}</p>
+      <p><span class="badge text-bg-danger">unreachable</span></p>
+      <p class="note alert alert-warning">{{.Problem}}</p>
     {{else}}
-      <dl>
-        <dt>State</dt>
-        <dd>{{if .Status.Up}}<span class="up">UP</span>
-            {{else}}<span class="down">DOWN</span>{{end}}</dd>
-        <dt>Rows in trips</dt>
-        <dd>{{if .Status.CountKnown}}{{.Status.RowCount}}{{else}}unavailable{{end}}</dd>
-        <dt>Pending outbox</dt>
-        <dd>{{if .Status.CountKnown}}{{.Status.PendingOutbox}}{{else}}unavailable{{end}}</dd>
+      <dl class="row mb-0">
+        <dt class="col-7 text-body-secondary">State</dt>
+        <dd class="col-5 text-end">{{if .Status.Up}}<span class="badge text-bg-success">UP</span>
+            {{else}}<span class="badge text-bg-danger">DOWN</span>{{end}}</dd>
+        <dt class="col-7 text-body-secondary">Rows in trips</dt>
+        <dd class="col-5 text-end">
+            {{if .Status.CountKnown}}{{.Status.RowCount}}{{else}}unavailable{{end}}</dd>
+        <dt class="col-7 text-body-secondary">Pending outbox</dt>
+        <dd class="col-5 text-end">
+            {{if .Status.CountKnown}}{{.Status.PendingOutbox}}{{else}}unavailable{{end}}</dd>
       </dl>
       {{if .Status.Up}}
-        <button class="danger" hx-post="/admin/cluster/{{.Role}}/down"
+        <button class="btn btn-danger mt-3" hx-post="/admin/cluster/{{.Role}}/down"
                 hx-target="#cluster-view" hx-swap="innerHTML">Crash {{.Role}}</button>
       {{else}}
-        <button class="go" hx-post="/admin/cluster/{{.Role}}/up"
+        <button class="btn btn-success mt-3" hx-post="/admin/cluster/{{.Role}}/up"
                 hx-target="#cluster-view" hx-swap="innerHTML">Recover {{.Role}}</button>
       {{end}}
     {{end}}
-  </section>
+  </section></div>
   {{end}}
 </div>{{end}}
 {{end}}
 
 {{define "conflicts"}}
-{{if .Down}}<p class="note">This node is in simulated crash: the conflict log is unavailable.</p>
-{{else if not .OnCentral}}<p class="note">
+{{if .Down}}<p
+    class="note alert alert-warning">
+  This node is in simulated crash: the conflict log is unavailable.
+</p>
+{{else if not .OnCentral}}<p class="note alert alert-warning">
   The conflict log lives on Central: open the Cluster page there.
 </p>
 {{else}}
-{{if .Message}}<p class="note">{{.Message}}</p>{{end}}
-<div class="table-wrap">
-<table class="grid">
+{{if .Message}}<p class="note alert alert-warning">{{.Message}}</p>{{end}}
+<div class="table-responsive">
+<table class="grid table table-sm table-hover">
   <thead><tr>
     <th>trip_id</th><th>version</th><th>source_node</th><th>winner_node</th>
     <th>local_payload</th><th>incoming_payload</th><th>created_at</th>
@@ -73,10 +88,13 @@
 {{end}}
 
 {{define "cluster-log"}}
-{{if .Down}}<p class="note">This node is in simulated crash: the cluster log is unavailable.</p>
+{{if .Down}}<p
+    class="note alert alert-warning">
+  This node is in simulated crash: the cluster log is unavailable.
+</p>
 {{else}}
-{{range .Problems}}<p class="note">{{.}}</p>{{end}}
-<table class="grid">
+{{range .Problems}}<p class="note alert alert-warning">{{.}}</p>{{end}}
+<table class="grid table table-sm table-hover">
   <thead><tr><th>Time</th><th>Node</th><th>Kind</th><th>Message</th></tr></thead>
   <tbody>
   {{range .Events}}<tr>

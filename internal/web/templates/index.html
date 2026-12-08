@@ -1,23 +1,51 @@
 {{define "index-page"}}
-{{template "status" .Status}}
-
-<div class="columns">
-  <div class="column">
+<div class="workspace">
+  <aside class="controls panel">
+    <div class="panel-head" role="group" aria-label="tool">
+      <input type="radio" class="btn-check" name="tool-tab" id="tool-lookup"
+             autocomplete="off" checked>
+      <label class="btn btn-sm btn-outline-primary" for="tool-lookup">Look up</label>
+      <input type="radio" class="btn-check" name="tool-tab" id="tool-edit"
+             autocomplete="off">
+      <label class="btn btn-sm btn-outline-primary" for="tool-edit">Edit</label>
+      <input type="radio" class="btn-check" name="tool-tab" id="tool-insert"
+             autocomplete="off">
+      <label class="btn btn-sm btn-outline-primary" for="tool-insert">Insert</label>
+      <input type="radio" class="btn-check" name="tool-tab" id="tool-cases"
+             autocomplete="off">
+      <label class="btn btn-sm btn-outline-primary" for="tool-cases">Run case</label>
+    </div>
     {{template "trip-tools" .}}
     {{template "run-cases" .}}
-  </div>
-  <div class="column">
-    <h2>Trips</h2>
-    <input type="search" name="search" class="search" placeholder="search by trip_id"
-           aria-label="search by trip_id" hx-get="/fragments/trips"
-           hx-trigger="input changed delay:300ms, search" hx-target="#trips"
-           hx-swap="outerHTML">
-    <div id="trips" hx-get="{{.TripsURL}}" hx-trigger="load" hx-swap="outerHTML">loading…</div>
-
-    <h2>Log</h2>
-    <div class="logbox" hx-get="/fragments/log" hx-trigger="load, every 2s" hx-swap="innerHTML">
-      loading…
-    </div>
-  </div>
+  </aside>
+  <main class="data">
+    <section class="panel trips">
+      <div class="panel-head">
+        <h2>Trips</h2>
+        <input type="search" name="search" class="form-control search"
+               placeholder="search by trip_id"
+               aria-label="search by trip_id" hx-get="/fragments/trips"
+               hx-trigger="input changed delay:300ms, search" hx-target="#trips"
+               hx-swap="outerHTML">
+      </div>
+      <div id="trips" hx-get="{{.TripsURL}}" hx-trigger="load" hx-swap="outerHTML">loading…</div>
+    </section>
+    <section class="panel views">
+      <div class="panel-head" role="group" aria-label="view">
+      <input type="radio" class="btn-check" name="view-tab" id="view-log"
+             autocomplete="off" checked>
+      <label class="btn btn-sm btn-outline-primary" for="view-log">Log</label>
+      <input type="radio" class="btn-check" name="view-tab" id="view-run"
+             autocomplete="off">
+      <label class="btn btn-sm btn-outline-primary" for="view-run">Case run</label>
+      </div>
+      <div class="view view-log logbox" hx-get="/fragments/log" hx-trigger="load, every 2s"
+           hx-swap="innerHTML">loading…</div>
+      <div class="view view-run">
+        <div id="case-run" hx-get="/fragments/case-run" hx-trigger="load, every 1s"
+             hx-swap="innerHTML">loading…</div>
+      </div>
+    </section>
+  </main>
 </div>
 {{end}}

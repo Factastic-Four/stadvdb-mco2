@@ -1,7 +1,7 @@
 {{define "trips"}}<div id="trips" hx-get="{{.SelfURL}}" hx-trigger="every 3s" hx-swap="outerHTML">
-  {{if .Message}}<p class="note">{{.Message}}</p>{{end}}
-  <div class="table-wrap">
-  <table class="grid">
+  {{if .Message}}<p class="note alert alert-warning">{{.Message}}</p>{{end}}
+  <div class="table-scroll">
+  <table class="grid table table-sm table-hover">
     <thead><tr>
       <th>trip_id</th><th>taxi_type</th><th>pickup_datetime</th><th>pu_location_id</th>
       <th>fare_amount</th><th>pickup_month</th><th>version</th><th>updated_at</th>
@@ -18,11 +18,13 @@
     {{end}}</tbody>
   </table>
   </div>
-  <div class="pager">
-    {{if .HasPrev}}<button type="button" hx-get="{{.PrevURL}}" hx-target="#trips"
+  <div class="d-flex align-items-center gap-2 px-3 py-1 small">
+    {{if .HasPrev}}<button type="button" class="btn btn-sm btn-secondary" hx-get="{{.PrevURL}}"
+        hx-target="#trips"
                            hx-swap="outerHTML">Previous</button>{{end}}
     {{if .Rows}}<span>rows {{.FirstRow}} to {{.LastRow}}</span>{{end}}
-    {{if .HasNext}}<button type="button" hx-get="{{.NextURL}}" hx-target="#trips"
+    {{if .HasNext}}<button type="button" class="btn btn-sm btn-secondary" hx-get="{{.NextURL}}"
+        hx-target="#trips"
                            hx-swap="outerHTML">Next</button>{{end}}
   </div>
 </div>{{end}}
